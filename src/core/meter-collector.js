@@ -4386,6 +4386,8 @@ function savePluginSettings(payload = {}, options = {}) {
     topLevelUiPrefs.savedHeatView = payload.savedHeatView;
   }
   const validPanelLanguages = new Set(['zh-CN', 'zh-TW', 'en']);
+  const validTopbarModes = new Set(['full', 'compact', 'hidden']);
+  const validPanelDockModes = new Set(['popover', 'aux', 'page']);
   const validDockPositions = new Set(['flow', 'compact', 'fixed', 'aux', 'page', 'hide']);
   const validQuotaWindowModes = new Set(['auto', '5h', 'weekly', 'both']);
   const validQuickMenuStyles = new Set(['floating', 'topbar', 'bottombar', 'classic']);
