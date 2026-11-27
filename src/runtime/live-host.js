@@ -24,9 +24,15 @@ const {
   syncPricingCatalogAsync
 } = require('../core/meter-collector');
 const { normalizeProxyUrl, normalizeBypassListForCompare, parseAndValidateProxyUrl, redactProxyUrl } = require('../core/meter-proxy');
-const { getStateDir, findAsarPath, builtinAsar } = require('../installer/asar-engine');
+const { getStateDir, findAsarPath, builtinAsar, isIsolatedTestPath } = require('../installer/asar-engine');
 const { PROJECT_VERSION, getHostCoreBuildId } = require('./modules-config');
 const { compareVersions } = require('../core/meter-core');
+
+function sanitizeLiveOptionalPath(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) return null;
+  const trimmed = rawPath.trim();
+  return isIsolatedTestPath(trimmed) ? trimmed : null;
+}
 
 function resolveLiveHostTargetVersion() {
   const envVer = String(process.env.AG_HOST_VERSION || '').trim();
@@ -330,35 +336,67 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           return;
         }
         if (req.url === '/context-unlock-status') {
-          const result = await getContextUnlockStatus(undefined, request || {});
+          const safeStatusOpts = {};
+          const safeTarget = sanitizeLiveOptionalPath(request?.targetPath || request?.binaryPath);
+          const safeBackup = sanitizeLiveOptionalPath(request?.backupDir);
+          if (safeTarget) safeStatusOpts.targetPath = safeTarget;
+          if (safeBackup) safeStatusOpts.backupDir = safeBackup;
+          if (request?.forceRefresh === true) safeStatusOpts.forceRefresh = true;
+          const result = await getContextUnlockStatus(safeTarget || undefined, safeStatusOpts);
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ok: true, data: result }));
           return;
         }
-        if (req.url === '/context-unlock-apply') {
-          const opts = { ...(request || {}) };
-          if (opts.syncConfigFiles === undefined && !opts.backupDir) opts.syncConfigFiles = true;
-          const result = await applyContextUnlockAsync(opts);
+        if (req.url === '/context-unlock-apply' || req.url === '/context-unlock-restore') {
+          const isRestore = req.url === '/context-unlock-restore';
+          const safeTarget = sanitizeLiveOptionalPath(request?.targetPath || request?.binaryPath);
+          const safeBackup = sanitizeLiveOptionalPath(request?.backupDir);
+          if (process.platform === 'darwin' && !safeTarget) {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              ok: false,
+              code: 'MACOS_SIGNATURE_PROTECTED',
+              error: 'macOS 免改盘保护已拦截：修改 Antigravity.app 内置 language_server 会破坏 Apple 官方签名与自动更新，已禁止写入客户端二进制。'
+            }));
+            return;
+          }
+          const opts = {
+            ...(request?.mode !== undefined ? { mode: request.mode } : {}),
+            ...(request?.limitTokens !== undefined ? { limitTokens: request.limitTokens } : {}),
+            ...(safeTarget ? { targetPath: safeTarget } : {}),
+            ...(safeBackup ? { backupDir: safeBackup } : {})
+          };
+          if (!opts.backupDir) opts.syncConfigFiles = true;
+          const result = isRestore ? await restoreContextUnlockAsync(opts) : await applyContextUnlockAsync(opts);
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(result));
           return;
         }
-        if (req.url === '/context-unlock-restore') {
-          const opts = { ...(request || {}) };
-          if (opts.syncConfigFiles === undefined && !opts.backupDir) opts.syncConfigFiles = true;
-          const result = await restoreContextUnlockAsync(opts);
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(result));
-          return;
-        }
+        const hasIsolatedEnhanceTargets = Array.isArray(request?.targets) &&
+          request.targets.length > 0 &&
+          request.targets.every(t => sanitizeLiveOptionalPath(typeof t === 'string' ? t : t?.path));
         if (req.url === '/enhance-status') {
+          if (process.platform === 'darwin' && !hasIsolatedEnhanceTargets) {
+            const { getGlobalRulesStatusAsync } = require('../core/global-rules');
+            const result = await getGlobalRulesStatusAsync({});
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true, data: result }));
+            return;
+          }
           const { getEnhanceStatusAsync } = require('../installer/meter-enhance');
-          const result = await getEnhanceStatusAsync(request || {});
+          const result = await getEnhanceStatusAsync(hasIsolatedEnhanceTargets ? request : {});
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ok: true, data: result }));
           return;
         }
         if (req.url === '/enhance-apply') {
+          if (process.platform === 'darwin' && !hasIsolatedEnhanceTargets) {
+            const { applyGlobalRuleTierAsync, sanitizeGlobalRulesPayload } = require('../core/global-rules');
+            const result = await applyGlobalRuleTierAsync(sanitizeGlobalRulesPayload(request || {}), {});
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(result));
+            return;
+          }
           const { applyEnhancePatchAsync } = require('../installer/meter-enhance');
           const result = await applyEnhancePatchAsync(request || {});
           res.setHeader('Content-Type', 'application/json');
@@ -366,13 +404,30 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           return;
         }
         if (req.url === '/enhance-restore') {
+          if (process.platform === 'darwin' && !hasIsolatedEnhanceTargets) {
+            const { restoreGlobalRulesAsync } = require('../core/global-rules');
+            const result = await restoreGlobalRulesAsync({});
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(result));
+            return;
+          }
           const { restoreAllEnhanceAsync } = require('../installer/meter-enhance');
-          const result = await restoreAllEnhanceAsync(request || {});
+          const result = await restoreAllEnhanceAsync(hasIsolatedEnhanceTargets ? request : {});
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(result));
           return;
         }
         if (req.url === '/restart-language-servers') {
+          if (process.platform === 'darwin') {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              ok: true,
+              skipped: true,
+              killed: [],
+              message: 'macOS 免改盘全局规则模式无需重启语言服务，下一轮对话即自动生效。'
+            }));
+            return;
+          }
           const { restartLanguageServersAsync } = require('../installer/meter-enhance');
           const result = await restartLanguageServersAsync();
           res.setHeader('Content-Type', 'application/json');
@@ -424,12 +479,13 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
         if (req.url === '/modules-status') {
           const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
           const cfg = loadModulesConfig();
+          const safeAsar = sanitizeLiveOptionalPath(request?.asarPath);
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
             ok: true,
             data: cfg,
-            disk: inspectDiskModules(request?.asarPath || null),
-            runtime: buildLiveRuntimeModulesMeta(cfg, request?.asarPath || null),
+            disk: inspectDiskModules(safeAsar),
+            runtime: buildLiveRuntimeModulesMeta(cfg, safeAsar),
             configCorrupted: Boolean(cfg.__configCorrupted),
             configError: cfg.__configError || null,
             corruptedConfigPath: cfg.__corruptedConfigPath || null
@@ -447,7 +503,8 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           }
           const extra = request?.opts || {};
           const targetEnable = Boolean(request?.enable);
-          const disk = inspectDiskModules(extra.asarPath || null);
+          const safeAsar = sanitizeLiveOptionalPath(extra.asarPath);
+          const disk = inspectDiskModules(safeAsar);
           const hasDiskCapability = mod === 'chinese'
             ? (Boolean(disk.chineseReady) || hasLiveCdpChineseAssets())
             : (mod === 'proxy' ? Boolean(disk.proxyReady) : Boolean(disk.meterReady));
@@ -465,7 +522,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
               status: 'install_failed',
               data: cfg,
               disk,
-              runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null),
+              runtime: buildLiveRuntimeModulesMeta(cfg, safeAsar),
               error: `当前客户端磁盘 ASAR 未注入${modLabel}组件（或组件不完整）。请先彻底退出 Antigravity（包含系统托盘），再${cmdHint} 完成持久化注入。`,
               restartRequired: false
             }));
@@ -473,7 +530,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           }
 
           // 在写盘更改前先确保本生命周期启动汉化快照已捕获
-          resolveLiveBootChineseSnapshot(extra.asarPath || null);
+          resolveLiveBootChineseSnapshot(safeAsar);
           const prevChineseEnabled = Boolean(cfg.modules.chinese?.enabled);
           const prevChineseLang = cfg.modules.chinese?.language || (prevChineseEnabled ? 'zh-CN' : 'en');
           if (mod === 'chinese') {
@@ -492,7 +549,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
                   status: 'invalid_config',
                   error: check.error,
                   data: cfg,
-                  runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null)
+                  runtime: buildLiveRuntimeModulesMeta(cfg, safeAsar)
                 }));
                 return;
               }
@@ -507,7 +564,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
             }
           }
           saveModulesConfig(cfg);
-          const runtime = buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null);
+          const runtime = buildLiveRuntimeModulesMeta(cfg, safeAsar);
           const langChanged = mod === 'chinese' && (
             Boolean(cfg.modules.chinese.enabled) !== prevChineseEnabled ||
             cfg.modules.chinese.language !== prevChineseLang

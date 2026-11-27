@@ -13,7 +13,8 @@ const CORE_MODULES = [
   'src/core/meter-storage.js',
   'src/core/meter-proxy.js',
   'src/core/meter-accounts.js',
-  'src/core/meter-next-prompt.js'
+  'src/core/meter-next-prompt.js',
+  'src/core/global-rules.js'
 ];
 
 const RUNTIME_MODULES = [
@@ -101,6 +102,7 @@ const HOST_CORE_BUILD_FILES = [
   'src/cli/meter-cli-launcher.js',
   'src/installer/meter-context-unlock.js',
   'src/installer/meter-enhance.js',
+  'src/core/global-rules.js',
   'src/installer/macos-binary-utils.js',
   'src/runtime/modules-config.js',
   'src/installer/asar-engine.js',

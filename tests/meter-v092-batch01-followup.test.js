@@ -1469,11 +1469,16 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
 
     // 2. 双向客户端语言切换 zh-CN <-> en（保留品牌且不改面板语言）
     const modConfigMod = require('../src/runtime/modules-config');
+    const defaultCfgPath = modConfigMod.getModulesConfigPath();
+    const defaultExistedBefore = fs.existsSync(defaultCfgPath);
+    const defaultStatBefore = defaultExistedBefore ? fs.statSync(defaultCfgPath).mtimeMs : null;
+    const defaultContentBefore = defaultExistedBefore ? fs.readFileSync(defaultCfgPath, 'utf8') : null;
     const tmpCfg = path.join(os.tmpdir(), `agcm-lang-cfg-${Date.now()}.json`);
     try {
       const baseCfg = JSON.parse(JSON.stringify(modConfigMod.DEFAULT_CONFIG));
       baseCfg.modules.chinese = { enabled: false, language: 'en', brandTitle: 'translated' };
       modConfigMod.saveModulesConfig(baseCfg, { configPath: tmpCfg });
+      assert.equal(fs.existsSync(tmpCfg), true, 'saveModulesConfig({ configPath }) 必须真实写入指定临时文件');
 
       const c1 = modConfigMod.loadModulesConfig({ configPath: tmpCfg });
       c1.modules.chinese.enabled = true;
@@ -1491,6 +1496,13 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
       assert.equal(backToEn.modules.chinese.enabled, false);
       assert.equal(backToEn.modules.chinese.language, 'en');
       assert.equal(backToEn.modules.chinese.brandTitle, 'translated', '切回原生英文必须保留品牌偏好');
+
+      if (defaultExistedBefore) {
+        assert.equal(fs.readFileSync(defaultCfgPath, 'utf8'), defaultContentBefore, '测试不得改写默认路径的真实 modules.json 内容');
+        assert.equal(fs.statSync(defaultCfgPath).mtimeMs, defaultStatBefore, '测试不得触碰默认路径真实 modules.json 的修改时间');
+      } else {
+        assert.equal(fs.existsSync(defaultCfgPath), false, '测试不得在默认路径凭空生成真实 modules.json');
+      }
 
       const meterMainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'installer', 'meter-main.js'), 'utf8');
       assert.doesNotMatch(meterMainSrc, /!targetEnable[\s\S]{0,160}brandTitle\s*=\s*['"]english['"]/, 'meter-main 切回英文不得重置 brandTitle');

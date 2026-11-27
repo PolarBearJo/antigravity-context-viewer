@@ -948,7 +948,32 @@ function waitWritableStreamClose(stream) {
   });
 }
 
-const { LIVE_RUNTIME_FILES } = require('../runtime/runtime-manifest');
+const { LIVE_RUNTIME_FILES, LEGACY_FLAT_DIST_FILES } = require('../runtime/runtime-manifest');
+
+function resolveLiveBundleFilesForSourceDir(sourceDir, options = {}) {
+  const { strict = false } = options;
+  if (!sourceDir) return LIVE_RUNTIME_FILES;
+  const hasLayered = fs.existsSync(path.join(sourceDir, 'src', 'runtime', 'live-host.js')) &&
+    fs.existsSync(path.join(sourceDir, 'src', 'core', 'meter-core.js'));
+  if (hasLayered) return LIVE_RUNTIME_FILES;
+
+  const hasFlat = fs.existsSync(path.join(sourceDir, 'live-host.js')) &&
+    fs.existsSync(path.join(sourceDir, 'meter-core.js'));
+  if (!hasFlat) return LIVE_RUNTIME_FILES;
+
+  const flatCandidates = Array.from(new Set([
+    'package.json',
+    'cli.js',
+    'live-host.js',
+    ...LEGACY_FLAT_DIST_FILES.filter(f => f !== 'meter-manifest.json'),
+    'rehydrate/rehydrate_after_compact.py',
+    'i18n/zh-CN.json',
+    'i18n/i18n-runtime.js'
+  ]));
+  return strict
+    ? flatCandidates.filter(f => fs.existsSync(path.join(sourceDir, f)))
+    : flatCandidates;
+}
 
 function getLiveRuntimeDir(customStateDir = null) {
   const { getStateDir } = require('../installer/asar-engine');
@@ -985,7 +1010,8 @@ async function stageLiveUpdate(sourceDir, version, options) {
     }
     const dir = await fs.promises.mkdtemp(path.join(root, 'bundle-'));
     try {
-      for (const file of LIVE_RUNTIME_FILES) {
+      const bundleFiles = resolveLiveBundleFilesForSourceDir(sourceDir, { strict: true });
+      for (const file of bundleFiles) {
         const source = path.join(sourceDir, file);
         if (!(await fs.promises.lstat(source)).isFile()) throw new Error(`更新包包含不支持的文件: ${file}`);
         const target = path.join(dir, file);
@@ -1025,7 +1051,8 @@ function syncLiveRuntimeBundle(sourceDir, options = {}) {
     const targetDir = getLiveRuntimeDir(stateDir);
     fs.mkdirSync(targetDir, { recursive: true });
     let copiedCount = 0;
-    for (const rel of LIVE_RUNTIME_FILES) {
+    const bundleFiles = resolveLiveBundleFilesForSourceDir(sourceDir, { strict: false });
+    for (const rel of bundleFiles) {
       const src = path.join(sourceDir, rel);
       if (!fs.existsSync(src)) continue;
       const dst = path.join(targetDir, rel);

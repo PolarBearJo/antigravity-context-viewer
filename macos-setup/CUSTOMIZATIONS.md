@@ -33,6 +33,9 @@
    - `buildCompatibleStatusLineCommand` 在 POSIX 平台兼容传入 Windows 盘符路径（`D:/...`），防止误拼接当前工作目录。
 8. **修复非设置类 `[role="dialog"]`（归档会话 Toast）误挂载 `Context Meter` 导航项（[src/renderer/host-settings.js](../src/renderer/host-settings.js)）**
    - 收紧 `findHostSettingsTargets` 与 `findBrowserAnchorButton` 的弹窗与锚点校验：排除关闭按钮 `×` 与 Toast/状态通知弹窗，无显式设置标识时要求至少命中 2 个设置分类按钮，彻底避免将 `Context Meter` 插入归档会话 Toast 标题行造成文字竖排挤坏。
+9. **macOS 免改盘「回答与工具使用规则」三档全局规则切换（[global-rules.js](../src/core/global-rules.js)、[live-host.js](../src/runtime/live-host.js)、[main.js](../src/renderer/main.js)、[context-settings-ui.js](../src/renderer/context-settings-ui.js)）**
+   - 在 macOS 免改盘模式下，将 `/enhance-status`、`/enhance-apply`、`/enhance-restore` 切换为 `mode: 'global_rules'`，以 `~/.gemini/config/rules/anti-hallucination-guardrails.md` 为唯一托管文件，提供 **0 档（仅个人规则）/ 1 档（轻度防幻觉）/ 2 档（严格防幻觉与工具契约）** 三档切换。
+   - 完整保留用户手写的 `user-global-preferences.md`、`workspace-output-location.md` 与 `/Applications/Antigravity.app` 官方签名（自动隐藏依赖二进制改写的 3/4 档与中文标题开关），变更下一轮对话即时生效。
 
 ---
 

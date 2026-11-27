@@ -1245,7 +1245,8 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const { getEnhanceStatusAsync } = require('./meter-enhance');
-      return { ok: true, data: await getEnhanceStatusAsync(options && typeof options === 'object' ? options : {}) };
+      const safeOpts = options && typeof options === 'object' ? { forceRefresh: options.forceRefresh === true } : {};
+      return { ok: true, data: await getEnhanceStatusAsync(safeOpts) };
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -1256,18 +1257,25 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const { applyEnhancePatchAsync } = require('./meter-enhance');
-      return await applyEnhancePatchAsync(payload && typeof payload === 'object' ? payload : {});
+      const safePayload = payload && typeof payload === 'object'
+        ? {
+          ...(payload.promptTier !== undefined ? { promptTier: payload.promptTier } : {}),
+          ...(payload.chineseTitle !== undefined ? { chineseTitle: Boolean(payload.chineseTitle) } : {}),
+          ...(payload.restartLanguageServer !== undefined ? { restartLanguageServer: Boolean(payload.restartLanguageServer) } : {})
+        }
+        : {};
+      return await applyEnhancePatchAsync(safePayload);
     } catch (e) {
       return { ok: false, error: e.message };
     }
   });
 
-  ipcMain.handle('context-meter:enhance-restore', async (event, options) => {
+  ipcMain.handle('context-meter:enhance-restore', async (event, _options) => {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const { restoreAllEnhanceAsync } = require('./meter-enhance');
-      return await restoreAllEnhanceAsync(options && typeof options === 'object' ? options : {});
+      return await restoreAllEnhanceAsync({});
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -1952,10 +1960,16 @@ async function tryInAppHotReloadAfterUpdate(updateRes, options = {}) {
   }
   const stateDir = options._stateDir || getStateDir();
   const runtimeDir = updateRes.liveRuntimeDir || getLiveRuntimeDir(stateDir);
+  const liveHostEntry = runtimeDir
+    ? [path.join(runtimeDir, 'src', 'runtime', 'live-host.js'), path.join(runtimeDir, 'live-host.js')].find(p => fs.existsSync(p))
+    : null;
+  const coreEntry = runtimeDir
+    ? [path.join(runtimeDir, 'src', 'core', 'meter-core.js'), path.join(runtimeDir, 'meter-core.js')].find(p => fs.existsSync(p))
+    : null;
   if (
     !runtimeDir ||
-    !fs.existsSync(path.join(runtimeDir, 'live-host.js')) ||
-    !fs.existsSync(path.join(runtimeDir, 'meter-core.js')) ||
+    !liveHostEntry ||
+    !coreEntry ||
     !fs.existsSync(path.join(runtimeDir, 'meter-renderer.js'))
   ) {
     return {
@@ -2037,7 +2051,7 @@ async function tryInAppHotReloadAfterUpdate(updateRes, options = {}) {
       AG_LIVE_HOST_PID: String(process.pid)
     };
     try {
-      spawnedChild = spawner(rt.runtime, [...(rt.args || []), path.join(runtimeDir, 'live-host.js')], {
+      spawnedChild = spawner(rt.runtime, [...(rt.args || []), liveHostEntry], {
         cwd: runtimeDir,
         env: childEnv,
         detached: true,
@@ -2104,7 +2118,7 @@ async function tryInAppHotReloadAfterUpdate(updateRes, options = {}) {
   let injectedCount = 0;
   let backendVerified = false;
   try {
-    const coreCode = fs.readFileSync(path.join(runtimeDir, 'meter-core.js'), 'utf8');
+    const coreCode = fs.readFileSync(coreEntry, 'utf8');
     const rendererCode = fs.readFileSync(path.join(runtimeDir, 'meter-renderer.js'), 'utf8');
     let settingsBootstrap = '';
     try {

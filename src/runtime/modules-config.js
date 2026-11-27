@@ -127,10 +127,16 @@ function resolveModulesStateDir(options = {}) {
   if (options && typeof options.stateDir === 'string' && options.stateDir.trim()) {
     return path.resolve(options.stateDir.trim());
   }
+  if (options && typeof options.configPath === 'string' && options.configPath.trim()) {
+    return path.dirname(path.resolve(options.configPath.trim()));
+  }
   return getStateDir();
 }
 
 function getModulesConfigPath(options = {}) {
+  if (options && typeof options.configPath === 'string' && options.configPath.trim()) {
+    return path.resolve(options.configPath.trim());
+  }
   return path.join(resolveModulesStateDir(options), 'modules.json');
 }
 
@@ -149,15 +155,18 @@ function detectAndMigrateLegacyConfigs(options = {}) {
       ? path.join(home, 'Library', 'Application Support')
       : (process.env.XDG_STATE_HOME || path.join(home, '.local', 'state'));
 
-  // 隔离 stateDir 且未显式指定 localAppData/homeDir 时，禁止误扫宿主机真实旧配置
+  // 隔离 stateDir/configPath 且未显式指定 localAppData/homeDir 时，禁止误扫宿主机真实旧配置
+  const explicitTargetDir = options && typeof options.stateDir === 'string' && options.stateDir.trim()
+    ? options.stateDir
+    : (options && typeof options.configPath === 'string' && options.configPath.trim()
+      ? path.dirname(path.resolve(options.configPath.trim()))
+      : '');
   if (
-    options &&
-    typeof options.stateDir === 'string' &&
-    options.stateDir.trim() &&
+    explicitTargetDir &&
     options.localAppData === undefined &&
     options.homeDir === undefined &&
     options.allowLegacyMigration !== true &&
-    isIsolatedTestPath(options.stateDir) &&
+    isIsolatedTestPath(explicitTargetDir) &&
     !isIsolatedTestPath(localApp)
   ) {
     return { proxy: null, chinese: null };

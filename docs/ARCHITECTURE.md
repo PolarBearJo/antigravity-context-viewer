@@ -38,7 +38,8 @@
 │   │   ├── meter-storage.js      # 原子 JSON 读写与跨进程文件锁
 │   │   ├── meter-proxy.js        # 代理 URL 解析、HTTP CONNECT / SOCKS5 隧道与环境变量构建
 │   │   ├── meter-accounts.js     # 多账号 OAuth 凭证管理、分账本隔离与自动切号策略
-│   │   └── meter-next-prompt.js  # 下一句输入预测建议生成
+│   │   ├── meter-next-prompt.js  # 下一句输入预测建议生成
+│   │   └── global-rules.js       # macOS 免改盘三档全局规则引擎（~/.gemini/config/rules/ 托管）
 │   ├── installer/                # ASAR 注入/还原、原生二进制增强与 Hook 管理
 │   │   ├── install.js            # ASAR 安装器与 CDP 热注入（tryHotInjectDetailed）
 │   │   ├── restore.js            # 原位手术刀卸载与备份校验还原

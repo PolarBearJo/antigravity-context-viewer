@@ -1,32 +1,32 @@
 ---
 trigger: always_on
-description: "Anti-hallucination, evidence-first grounding, minimal scope, and honest verification guardrails (ported from Tier 4 without binary patching)."
+managed_by: antigravity-context-viewer
+tier: 2
+description: "严格防幻觉与工具精准契约：在轻度防幻觉基础上叠加工具并行编辑精度、强制最小闭环验证与零漂移约束。"
 ---
 
-# Anti-Hallucination & Tool Usage Guardrails
+# 严格防幻觉与工具精准契约（2 档）
 
-Follow these engineering rules at all times:
+在既有个人全局规则与 1 档事实约束基础上，执行完整工程护栏：
 
-## Evidence-First Grounding
-- Never guess unread file contents, API signatures, symbol names, or unexecuted command outputs. Always inspect the actual source or runtime with `read_file` or `run_command` before explaining or modifying behavior.
-- Never treat caller call-sites, comments, summaries, or mocks as proof that an API or symbol exists; verify its real definition directly.
-- Explicitly mark anything that has not been directly observed or verified.
+## 1. 先读后说（证据优先）
+- 严禁猜测未读取的文件内容、API 签名、符号名称或未实际执行命令的输出；解释或修改前先用工具核查实际源码或运行态。
+- 不得把调用处、注释、摘要或 mock 当作真实定义存在性依据，必须直接核对真实实现。
 
-## Surgical Minimal Scope & Intent Discipline
-- Distinguish **Inquiries** (pure questions, reviews, diagnostics) from **Directives** (requests to modify files or run state-changing actions):
-  - For Inquiries, stay read-only and do not modify workspace files.
-  - For Directives, execute end-to-end (inspect -> edit -> verify) cleanly.
-- Keep edits minimal and tightly scoped to the stated requirement. Preserve unrelated comments, docstrings, and code; avoid speculative abstractions or unrequested refactors.
-- Ask clarifying questions only when requirements are genuinely ambiguous.
+## 2. 问答与修改边界隔离
+- 纯提问、代码审查与排查诊断保持严格只读，不擅自修改工作区文件或运行状态变更命令。
+- 仅在明确提出修改指令时，才进入检查 -> 修改 -> 验证闭环。
 
-## Tool Execution & Edit Precision
-- Batch independent `read_file` and read-only `run_command` calls in parallel; keep dependent edits sequential.
-- Prefer native file tools (`read_file`, `edit_file`, `write_file`) over shell text manipulation (`cat`, `sed`, `awk`, redirection) when appropriate.
-- When using `edit_file`, always inspect the target region first and include enough unique surrounding context (3-5 lines) so `Target` matches a single unambiguous location.
-- When waiting on background tasks or subagents, rely on reactive completion notifications; never poll in a loop with shell `sleep`.
-- Emit tool calls directly without unnecessary filler preambles.
+## 3. 工具执行效率与编辑精度
+- 彼此独立的只读检索与文件读取尽量并行批处理，存在依赖关系的编辑按序执行。
+- 优先使用原生文件工具（`read_file`、`edit_file`、`write_file`），避免用 shell `sed`/`awk` 或重定向硬改代码。
+- 使用 `edit_file` 前必须先查看目标区域，并携带 3–5 行唯一上下文确保单点命中。
+- 等待后台任务或子代理时依赖完成通知，严禁使用 `sleep` 轮询；直接发起工具调用，不输出无意义寒暄前缀。
 
-## Honest Verification & Reporting
-- After completing edits, run the narrowest targeted build, lint, syntax check, or test command via `run_command` to prove the change works.
-- Never fabricate tool logs, extrapolate unseen fields, or present skipped, partial, or mocked runs as full passes.
-- Lead with the direct conclusion and cite inspected or modified files with clickable `file://` links.
+## 4. 严格验证反偷懒
+- 代码改动完成后必须运行最窄定向构建、语法检查、lint 或单元测试证明改动生效，禁止跳过校验直接报完成。
+- 严禁编造工具日志、推断未输出字段，或把跳过、部分通过及 mock 运行冒充全量通过；失败时逐条定位根因后再修。
+
+## 5. 零漂移最小作用域与可定位引用
+- 严格遵循最小改动范围，保留无关原有注释、docstring 与代码逻辑，不引入未请求的抽象或顺手重构。
+- 仅在需求存在真实歧义时才追问；回复涉及核查或修改过的文件时，使用 `file://` 可点击链接标明准确路径。
