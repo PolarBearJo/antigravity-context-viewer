@@ -8,9 +8,10 @@
 
 ## 基于上游 `v0.9.3` 的 6 项核心增强与修复
 
-1. **免改盘 CDP 客户端简体中文化（[install.js](../src/installer/install.js)、[cli.js](../src/cli/cli.js)、[live-host.js](../src/runtime/live-host.js)）**
+1. **免改盘 CDP 客户端简体中文化（[install.js](../src/installer/install.js)、[cli.js](../src/cli/cli.js)、[live-host.js](../src/runtime/live-host.js)、[i18n-runtime.js](../i18n/i18n-runtime.js)）**
    - 将仓库内置 MIT 版简体中文词典（[i18n/zh-CN.json](../i18n/zh-CN.json)）与运行时（[i18n/i18n-runtime.js](../i18n/i18n-runtime.js)）接入 `watch` 的 CDP 热注入流程，窗口刷新或新开时幂等重注。
    - `queryLiveWindow` 与 `runWatchDaemon` 联合探测 `window.__AGY_I18N_INITIALIZED__`（`chineseActive`）；`live-host.js` 放开 macOS 免改盘模式下的面板语言开关。
+   - 在渲染层通过 React 根容器 Fiber 幂等包裹 `services.core.notificationService.sendNotification`（并兜底代理 `window.Notification`），实时翻译发往 macOS 通知中心的 `Agent finished:`（→ `智能体已完成：`）、终端/URL/通用权限审批与智能体提问系统通知，完整保留对话标题、命令与 URL 原文，且支持已打开窗口热升级补装。
 2. **macOS `ShipIt` 自动更新重启后自动恢复挂载（[cli.js](../src/cli/cli.js)）**
    - 在 `runWatchDaemon` 中增加 `readMacAppBundleVersion` 与 `isMacShipItUpdating`，当检测到 `com.google.antigravity.ShipIt` 正在安装官方更新时暂停退出等待（最长 90s）。
    - 新版客户端以原生无 CDP 端口重开后，带 `--relaunch` 运行的守护进程等待窗口稳定，再自动切回 `--remote-debugging-port` 重新挂载看板与汉化。

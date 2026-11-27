@@ -229,7 +229,7 @@ async function tryHotInjectDetailed(options = {}) {
         };
         const dictRaw = fs.readFileSync(dictPath, 'utf8').trim();
         const rtRaw = fs.readFileSync(rtPath, 'utf8');
-        chineseBundle = `(function(){try{var _c=${JSON.stringify(chineseI18nConfig)};window.__AGY_I18N_CONFIG__=_c;globalThis.__AGY_I18N_CONFIG__=_c;if(window.__AGY_I18N_INITIALIZED__){if(typeof window.__AGY_RUN_FULL_SCAN__==="function")window.__AGY_RUN_FULL_SCAN__();return;}var _d=${dictRaw};window.__AGY_I18N_DATA__=_d;globalThis.__AGY_I18N_DATA__=_d;\n${rtRaw}\n}catch(e){if(typeof console!=="undefined"&&console.warn)console.warn("[AGY-i18n-CDP]",e);}})();`;
+        chineseBundle = `(function(){try{var _c=${JSON.stringify(chineseI18nConfig)};window.__AGY_I18N_CONFIG__=_c;globalThis.__AGY_I18N_CONFIG__=_c;if(window.__AGY_I18N_INITIALIZED__&&window.__AGY_I18N_NOTIFICATION_HOOKED__){if(typeof window.__AGY_RUN_FULL_SCAN__==="function")window.__AGY_RUN_FULL_SCAN__();return;}if(!window.__AGY_I18N_DATA__){var _d=${dictRaw};window.__AGY_I18N_DATA__=_d;globalThis.__AGY_I18N_DATA__=_d;}\n${rtRaw}\n}catch(e){if(typeof console!=="undefined"&&console.warn)console.warn("[AGY-i18n-CDP]",e);}})();`;
       }
     }
 
@@ -284,8 +284,8 @@ async function tryHotInjectDetailed(options = {}) {
           report.injectedCount++;
           if (chineseBundle) {
             try {
-              const i18nAlready = await cdpClient.evaluateValue('Boolean(window.__AGY_I18N_INITIALIZED__)', { timeoutMs: 2500 }).catch(() => false);
-              if (!i18nAlready) {
+              const i18nReady = await cdpClient.evaluateValue('Boolean(window.__AGY_I18N_INITIALIZED__ && window.__AGY_I18N_NOTIFICATION_HOOKED__)', { timeoutMs: 2500 }).catch(() => false);
+              if (!i18nReady) {
                 const i18nRes = await evalExpr(chineseBundle, 12000);
                 winEntry.chineseInjected = Boolean(i18nRes && !i18nRes.exceptionDetails);
               } else {

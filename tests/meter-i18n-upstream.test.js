@@ -438,3 +438,168 @@ test('性能回归: 3000+ 节点模拟设置弹窗 O(N) 单趟翻译 <50ms 且 p
   }
   assert.equal(untouchedTxt.nodeValue, 'Save', 'pointerenter 落在大型容器时禁止重扫整棵大子树');
 });
+
+test('系统通知本地化: 纯函数翻译 6 类原生通知且保护会话标题与命令行原文，React Fiber 原型拦截与热升级幂等生效', async () => {
+  const {
+    translateNotificationPayload,
+    translateNotificationTitle,
+    translateNotificationBody
+  } = require('../i18n/i18n-runtime');
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), 'utf8');
+
+  // 1. 纯函数验证所有 6 类系统通知与品牌配置
+  assert.deepEqual(
+    translateNotificationPayload({
+      id: 'agent-finished-1',
+      title: 'Antigravity',
+      body: 'Agent finished: Restore Antigravity Context Viewer Project',
+      silent: false,
+      payload: { cascadeId: 'c1', type: 'request_action' }
+    }),
+    {
+      id: 'agent-finished-1',
+      title: 'Antigravity',
+      body: '智能体已完成：Restore Antigravity Context Viewer Project',
+      silent: false,
+      payload: { cascadeId: 'c1', type: 'request_action' }
+    }
+  );
+
+  assert.deepEqual(
+    translateNotificationPayload({
+      id: 'agent-finished-2',
+      title: 'Antigravity',
+      body: 'Agent finished: MATLAB 随机数函数讲解'
+    }),
+    {
+      id: 'agent-finished-2',
+      title: 'Antigravity',
+      body: '智能体已完成：MATLAB 随机数函数讲解'
+    }
+  );
+
+  assert.equal(translateNotificationBody('Agent finished'), '智能体已完成');
+  assert.equal(translateNotificationTitle('Antigravity', { brandTitle: 'translated' }), '反重力');
+  assert.equal(translateNotificationTitle('Google Antigravity', { brandTitle: 'translated' }), 'Google 反重力');
+
+  const permCases = [
+    [
+      { title: 'Requesting your permission in Terminal:', body: 'Command: npm test' },
+      { title: '请求终端操作权限：', body: '命令：npm test' }
+    ],
+    [
+      { title: 'Requesting your permission to open URL:', body: 'URL: https://example.com/Requesting?foo=Agent%20finished' },
+      { title: '请求打开链接权限：', body: '链接：https://example.com/Requesting?foo=Agent%20finished' }
+    ],
+    [
+      { title: 'The agent has questions for you:', body: 'Click to respond to the questions.' },
+      { title: '智能体有多个问题需要您回答：', body: '点击回复这些问题。' }
+    ],
+    [
+      { title: 'The agent has a question for you:', body: 'Click to respond to the question.' },
+      { title: '智能体有一个问题需要您回答：', body: '点击回复此问题。' }
+    ],
+    [
+      { title: 'Requesting your permission:', body: '/etc/hosts' },
+      { title: '请求您的权限：', body: '/etc/hosts' }
+    ],
+    [
+      { title: 'Action requires your attention', body: 'The agent is waiting for your input.' },
+      { title: '需要您的操作', body: '智能体正在等待您的输入。' }
+    ],
+    [
+      { title: 'SSH: Requesting your permission in Terminal:', body: 'Command: ls -la' },
+      { title: 'SSH: 请求终端操作权限：', body: '命令：ls -la' }
+    ]
+  ];
+  for (const [input, expected] of permCases) {
+    assert.deepEqual(translateNotificationPayload(input), expected);
+  }
+
+  // 2. 模拟 React Fiber 容器 + 原型链 NotificationService + Web Notification API + 旧窗口热升级补装
+  const sentNative = [];
+  const sentWeb = [];
+  class MockNotificationService {
+    constructor(bridge) {
+      this.bridge = bridge;
+    }
+    async sendNotification(options) {
+      return this.bridge.send(options);
+    }
+  }
+  const bridgeMock = Object.freeze({
+    send: async (opts) => {
+      sentNative.push(opts);
+      return true;
+    }
+  });
+  const svc = new MockNotificationService(bridgeMock);
+
+  function MockWebNotification(title, opts) {
+    sentWeb.push({ title, opts });
+  }
+  MockWebNotification.permission = 'granted';
+  MockWebNotification.requestPermission = async () => 'granted';
+
+  const d = makeMockDom();
+  const appRoot = d.el('div', { id: 'root' });
+  const childFiber = { memoizedProps: { services: { core: { notificationService: svc } } }, child: null, sibling: null };
+  const rootFiber = { memoizedProps: {}, child: childFiber, sibling: null };
+  appRoot['__reactContainer$test'] = rootFiber;
+  d.body.appendChild(appRoot);
+
+  // 模拟"先已初始化旧版汉化 (__AGY_I18N_INITIALIZED__ = true)，尚未挂载通知钩子"的窗口热升级场景
+  const sandbox = {
+    window: {
+      __AGY_I18N_INITIALIZED__: true,
+      __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' },
+      __AGY_I18N_DATA__: dict,
+      Notification: MockWebNotification
+    },
+    document: {
+      documentElement: d.body,
+      body: d.body,
+      readyState: 'complete',
+      getElementById: (id) => (id === 'root' ? appRoot : null)
+    },
+    setTimeout: () => 1,
+    clearTimeout() {}
+  };
+  sandbox.window.document = sandbox.document;
+  sandbox.globalThis = sandbox.window;
+
+  vm.runInNewContext(rtSrc, sandbox);
+  assert.equal(sandbox.window.__AGY_I18N_NOTIFICATION_HOOKED__, true, '已初始化旧窗口热重注应补装系统通知钩子');
+  assert.equal(MockNotificationService.prototype.sendNotification.__agyNotifWrapped, true);
+
+  // 二次执行不应重复包裹
+  const wrappedRef = MockNotificationService.prototype.sendNotification;
+  vm.runInNewContext(rtSrc, sandbox);
+  assert.equal(MockNotificationService.prototype.sendNotification, wrappedRef, '通知钩子必须幂等且不嵌套包裹');
+
+  await svc.sendNotification({
+    id: 'n1',
+    title: 'Antigravity',
+    body: 'Agent finished: MATLAB 随机数函数讲解',
+    silent: false
+  });
+  assert.equal(sentNative[0].title, 'Antigravity');
+  assert.equal(sentNative[0].body, '智能体已完成：MATLAB 随机数函数讲解');
+
+  // Web Notification 代理与静态属性保留验证
+  assert.equal(sandbox.window.Notification.permission, 'granted');
+  new sandbox.window.Notification('Requesting your permission in Terminal:', { body: 'Command: git status', silent: true });
+  assert.equal(sentWeb[0].title, '请求终端操作权限：');
+  assert.equal(sentWeb[0].opts.body, '命令：git status');
+  assert.equal(sentWeb[0].opts.silent, true);
+
+  // 动态切换为英文模式时恢复原文透传
+  sandbox.window.__AGY_I18N_CONFIG__ = { enabled: false, language: 'en', brandTitle: 'english' };
+  await svc.sendNotification({
+    id: 'n2',
+    title: 'Antigravity',
+    body: 'Agent finished: Restore Antigravity Context Viewer Project'
+  });
+  assert.equal(sentNative[1].body, 'Agent finished: Restore Antigravity Context Viewer Project');
+});
