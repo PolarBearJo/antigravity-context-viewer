@@ -1,6 +1,7 @@
 'use strict';
 // 本地开发与实时会话桥接服务。常规启动时由 Electron IPC 接管。
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
@@ -72,6 +73,17 @@ const liveBootProxySnapshot = (() => {
 
 const liveBootChineseSnapshots = new Map();
 
+function hasLiveCdpChineseAssets() {
+  if (process.platform !== 'darwin') return false;
+  if (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') return false;
+  const dirs = [
+    path.join(__dirname, 'i18n'),
+    path.join(os.homedir(), '.local', 'share', 'antigravity-context-viewer', 'i18n'),
+    path.join(getStateDir(), 'i18n')
+  ];
+  return dirs.some(d => fs.existsSync(path.join(d, 'zh-CN.json')) && fs.existsSync(path.join(d, 'i18n-runtime.js')));
+}
+
 function resolveLiveBootChineseSnapshot(customAsarPath = null) {
   const key = `${String(process.env.AG_METER_STATE_DIR || '__default__')}|${String(customAsarPath || '__auto__')}`;
   if (liveBootChineseSnapshots.has(key)) return liveBootChineseSnapshots.get(key);
@@ -91,7 +103,7 @@ function resolveLiveBootChineseSnapshot(customAsarPath = null) {
     const cfg = loadModulesConfig();
     const disk = inspectDiskModules(customAsarPath || null);
     const ch = cfg?.modules?.chinese || {};
-    const diskReady = disk.chineseReady !== undefined ? Boolean(disk.chineseReady) : Boolean(disk.chinese);
+    const diskReady = (disk.chineseReady !== undefined ? Boolean(disk.chineseReady) : Boolean(disk.chinese)) || hasLiveCdpChineseAssets();
     const active = Boolean(ch.enabled && String(ch.language || '').toLowerCase() !== 'en' && diskReady);
     snap = {
       enabled: active,
@@ -160,6 +172,7 @@ const ALLOWED_ROUTES = [
   '/apply-update',
   '/accounts-overview',
   '/accounts-action',
+  '/predict-next-prompt',
   '/sync-pricing',
   '/open-dashboard-browser',
   '/shutdown',
@@ -436,7 +449,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           const targetEnable = Boolean(request?.enable);
           const disk = inspectDiskModules(extra.asarPath || null);
           const hasDiskCapability = mod === 'chinese'
-            ? Boolean(disk.chineseReady)
+            ? (Boolean(disk.chineseReady) || hasLiveCdpChineseAssets())
             : (mod === 'proxy' ? Boolean(disk.proxyReady) : Boolean(disk.meterReady));
 
           // 在热挂载模式或未持久化注入下尝试开启未注入模块时，给出可执行的外部补装指引，不假报切换成功

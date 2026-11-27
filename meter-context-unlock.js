@@ -301,6 +301,45 @@ function detectTargetBinary(customPath) {
 /**
  * 探测本机独立 Antigravity CLI (agy) 原生可执行文件路径
  */
+function unwrapMacShellWrapperCliBinary(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  const resolved = path.resolve(filePath);
+  let fd = null;
+  try {
+    fd = fs.openSync(resolved, 'r');
+    const buf = Buffer.alloc(1024);
+    const n = fs.readSync(fd, buf, 0, 1024, 0);
+    if (n >= 4 && buf[0] === 0xcf && buf[1] === 0xfa && buf[2] === 0xed && buf[3] === 0xfe) {
+      return resolved;
+    }
+    if (n >= 2 && buf[0] === 0x23 && buf[1] === 0x21) {
+      const text = buf.subarray(0, n).toString('utf8');
+      const m = text.match(/exec\s+(?:"([^"]+)"|'([^']+)'|(\/[^\s"']+))/);
+      const target = m && (m[1] || m[2] || m[3]);
+      if (target) {
+        const rt = path.resolve(target);
+        let tfd = null;
+        try {
+          tfd = fs.openSync(rt, 'r');
+          const hdr = Buffer.alloc(4);
+          if (fs.readSync(tfd, hdr, 0, 4, 0) === 4 && hdr[0] === 0xcf && hdr[1] === 0xfa && hdr[2] === 0xed && hdr[3] === 0xfe) {
+            return rt;
+          }
+        } finally {
+          if (tfd !== null) {
+            try { fs.closeSync(tfd); } catch {}
+          }
+        }
+      }
+    }
+  } catch {} finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+  return resolved;
+}
+
 function detectCliBinary(customPath, options = {}) {
   if (customPath) {
     const resolved = path.resolve(customPath);
@@ -318,7 +357,11 @@ function detectCliBinary(customPath, options = {}) {
     if (fs.existsSync(sib)) candidate = sib;
     else return null;
   }
-  return fs.existsSync(candidate) ? path.resolve(candidate) : null;
+  if (!fs.existsSync(candidate)) return null;
+  if (process.platform === 'darwin') {
+    return unwrapMacShellWrapperCliBinary(candidate);
+  }
+  return path.resolve(candidate);
 }
 
 /**

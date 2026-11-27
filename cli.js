@@ -613,7 +613,8 @@ async function ensureLiveWindowAvailable(customPath = null, cdpOptions = {}, opt
   const procRunning = await isAntigravityHostRunning(customPath, { ...options, _hostTarget: target });
   const hostRunning = Boolean(
     procRunning ||
-    (initial && initial.running && initial.cdpEnabled === false && (initial.discoverySource !== 'daemon_hub' || !target))
+    (initial && initial.running && initial.cdpEnabled === false &&
+      ((initial.discoverySource !== 'daemon_hub' && initial.discoverySource !== 'live_session') || !target))
   );
 
   let launchPort;
@@ -813,6 +814,7 @@ async function queryLiveWindow(options = {}) {
           } : null,
           effectiveBackendSource: backendStatus?.backendSource || (ipcRuntimeInfo?.backendVersion ? 'electron-ipc' : null),
           effectiveBackendVersion: backendStatus?.backendVersion || quotaState?.state?.collectorVersion || ipcRuntimeInfo?.backendVersion || null,
+          chineseActive: Boolean(window.__AGY_I18N_INITIALIZED__),
           badgeText: root?.getElementById('amount')?.textContent || null,
           route: s?.route || null,
           latest: s?.latest || null
@@ -1194,6 +1196,44 @@ async function tryAutoRecoverBeforeLaunch(customPath = null, options = {}, conte
   }
 }
 
+function readMacAppBundleVersion(customPath = null, options = {}) {
+  if (options && typeof options._readHostVersion === 'function') {
+    try { return options._readHostVersion() || null; } catch { return null; }
+  }
+  if ((options?.platform || process.platform) !== 'darwin') return null;
+  try {
+    let target = null;
+    try { target = resolveAntigravityHostTarget(customPath, options); } catch {}
+    const bundlePath = target?.appBundlePath || '/Applications/Antigravity.app';
+    const plistPath = path.join(bundlePath, 'Contents', 'Info.plist');
+    if (!fs.existsSync(plistPath)) return null;
+    const raw = fs.readFileSync(plistPath, 'utf8');
+    const m = raw.match(/<key>\s*CFBundleShortVersionString\s*<\/key>\s*<string>\s*([^<\s]+)\s*<\/string>/);
+    return m && m[1] ? m[1].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function isMacShipItUpdating(options = {}) {
+  if (options && typeof options._isUpdaterRunning === 'function') {
+    try { return Boolean(options._isUpdaterRunning()); } catch { return false; }
+  }
+  if ((options?.platform || process.platform) !== 'darwin') return false;
+  if (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT)) {
+    return false;
+  }
+  try {
+    execFileSync('pgrep', ['-f', 'com.google.antigravity.ShipIt'], {
+      stdio: 'ignore',
+      timeout: 1500
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function runWatchDaemon(options = {}) {
   const { loadModulesConfig } = require('./modules-config');
   const stateDir = options.stateDir || getStateDir();
@@ -1353,6 +1393,9 @@ async function runWatchDaemon(options = {}) {
   let cdpPromptCount = 0;
   let warnedMissingCdp = false;
   let prefetchedLive = null;
+  let lastSeenHostVersion = readMacAppBundleVersion(options.customPath || null, options);
+  let updateWaitStartedAt = 0;
+  let lastAutoRelaunchAt = 0;
 
   const ensureBridgeFn = typeof options._ensureBridge === 'function'
     ? options._ensureBridge
@@ -1456,7 +1499,8 @@ async function runWatchDaemon(options = {}) {
       const hasWindow = Boolean(live && live.running && live.pageFound);
 
       if (!hasWindow) {
-        if (live && live.running && live.cdpEnabled === false && !cdpRestartPrompted && !warnedMissingCdp) {
+        const isStaleLiveSessionOnly = Boolean(windowEverSeen && live && live.discoverySource === 'live_session');
+        if (live && live.running && live.cdpEnabled === false && !isStaleLiveSessionOnly && !cdpRestartPrompted && !warnedMissingCdp) {
           cdpRestartPrompted = true;
           cdpPromptCount++;
           if (!options.silent) {
@@ -1492,8 +1536,78 @@ async function runWatchDaemon(options = {}) {
           continue;
         }
 
+        const updaterRunning = isMacShipItUpdating(options);
+        if (updaterRunning) {
+          if (!updateWaitStartedAt) {
+            updateWaitStartedAt = Date.now();
+            if (!options.silent) {
+              console.log('🔄 [Watch] 检测到 Antigravity 正在安装官方更新 (ShipIt)，暂停退出并等待新版本启动...');
+            }
+          }
+          if (Date.now() - updateWaitStartedAt < (options.updateWaitTimeoutMs ?? 90000)) {
+            consecutiveMisses = 0;
+            await sleep(pollIntervalMs);
+            continue;
+          }
+        }
+
+        const canAutoRelaunchAfterDrop = Boolean(
+          options.relaunch === true &&
+          !isRunningInsideAntigravitySession((options && options.env) || process.env) &&
+          (!options._discoverWindow || options.relaunchOnHostDrop === true) &&
+          (Date.now() - lastAutoRelaunchAt >= (options.autoRelaunchCooldownMs ?? 60000))
+        );
+        if (canAutoRelaunchAfterDrop) {
+          const curHostVersion = readMacAppBundleVersion(options.customPath || null, options);
+          const versionChanged = Boolean(lastSeenHostVersion && curHostVersion && curHostVersion !== lastSeenHostVersion);
+          const hasUpdateSignal = Boolean(updateWaitStartedAt > 0 || versionChanged);
+          const hostRunningNow = hasUpdateSignal
+            ? await isAntigravityHostRunning(options.customPath || null, options)
+            : false;
+          if (hostRunningNow && hasUpdateSignal) {
+            const settleWaitMs = options.postUpdateSettleMs ?? 2000;
+            if (settleWaitMs > 0) await sleep(settleWaitMs);
+            if (stopped) break;
+            const settledLive = await discoverFn();
+            if (settledLive && settledLive.running && settledLive.pageFound) {
+              prefetchedLive = settledLive;
+              consecutiveMisses = 0;
+              updateWaitStartedAt = 0;
+              warnedMissingCdp = false;
+              cdpRestartPrompted = false;
+              if (curHostVersion) lastSeenHostVersion = curHostVersion;
+              continue;
+            }
+            const hostStillRunning = await isAntigravityHostRunning(options.customPath || null, options);
+            if (hostStillRunning) {
+              lastAutoRelaunchAt = Date.now();
+              updateWaitStartedAt = 0;
+              if (!options.silent) {
+                console.log(`🔄 [Watch] 检测到 Antigravity 更新/重启后未开启 CDP 调试端口${versionChanged ? ` (${lastSeenHostVersion} -> ${curHostVersion})` : ''}，正在自动带调试端口重启并重新挂载...`);
+              }
+              const rel = await ensureLiveWindowAvailable(options.customPath || null, options, {
+                ...options,
+                relaunch: true,
+                autoLaunch: false,
+                _queryLiveWindow: () => discoverFn()
+              });
+              if (rel && rel.ok && rel.live) {
+                prefetchedLive = rel.live;
+                consecutiveMisses = 0;
+                warnedMissingCdp = false;
+                cdpRestartPrompted = false;
+                if (curHostVersion) lastSeenHostVersion = curHostVersion;
+                continue;
+              }
+            }
+          }
+        }
+
         consecutiveMisses++;
-        if (consecutiveMisses >= maxConsecutiveMisses) {
+        const effectiveMaxMisses = (updateWaitStartedAt > 0 && Date.now() - updateWaitStartedAt < 30000)
+          ? Math.max(maxConsecutiveMisses, 7)
+          : maxConsecutiveMisses;
+        if (consecutiveMisses >= effectiveMaxMisses) {
           exitReason = 'window_closed';
           break;
         }
@@ -1505,12 +1619,19 @@ async function runWatchDaemon(options = {}) {
       warnedMissingCdp = false;
       cdpRestartPrompted = false;
       consecutiveMisses = 0;
+      updateWaitStartedAt = 0;
+      const activeHostVer = readMacAppBundleVersion(options.customPath || null, options);
+      if (activeHostVer) lastSeenHostVersion = activeHostVer;
 
       let meterEnabled = true;
+      let chineseEnabled = false;
       try {
         const cfg = loadModulesConfig({ stateDir });
         if (cfg?.modules?.meter?.enabled === false) {
           meterEnabled = false;
+        }
+        if (cfg?.modules?.chinese?.enabled === true && String(cfg?.modules?.chinese?.language || '').toLowerCase() !== 'en') {
+          chineseEnabled = true;
         }
       } catch {}
 
@@ -1545,6 +1666,7 @@ async function runWatchDaemon(options = {}) {
           !live.active ||
           live.version !== expectedVersion ||
           (live.effectiveBackendVersion && live.effectiveBackendVersion !== expectedVersion) ||
+          (chineseEnabled && live.chineseActive === false) ||
           needsBridge
         );
 

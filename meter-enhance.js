@@ -224,6 +224,48 @@ function normalizeChineseTitleMode(input) {
 
 const standalonePathCache = new Map();
 
+function isMachOFileHeader(filePath) {
+  let fd = null;
+  try {
+    if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return false;
+    fd = fs.openSync(filePath, 'r');
+    const hdr = Buffer.alloc(4);
+    const n = fs.readSync(fd, hdr, 0, 4, 0);
+    return n === 4 && hdr[0] === 0xcf && hdr[1] === 0xfa && hdr[2] === 0xed && hdr[3] === 0xfe;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+}
+
+function unwrapMacShellWrapperBinary(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  const resolved = path.resolve(filePath);
+  if (isMachOFileHeader(resolved)) return resolved;
+  let fd = null;
+  try {
+    fd = fs.openSync(resolved, 'r');
+    const buf = Buffer.alloc(1024);
+    const n = fs.readSync(fd, buf, 0, 1024, 0);
+    if (n < 2 || buf[0] !== 0x23 || buf[1] !== 0x21) return null; // #!
+    const text = buf.subarray(0, n).toString('utf8');
+    const m = text.match(/exec\s+(?:"([^"]+)"|'([^']+)'|(\/[^\s"']+))/);
+    const target = m && (m[1] || m[2] || m[3]);
+    if (!target) return null;
+    const resolvedTarget = path.resolve(target);
+    return isMachOFileHeader(resolvedTarget) ? resolvedTarget : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+}
+
 function resolveStandaloneAgyPath(localAppData, homeDir, platform = process.platform) {
   const home = homeDir || os.homedir();
   if (platform === 'darwin') {
@@ -234,9 +276,12 @@ function resolveStandaloneAgyPath(localAppData, homeDir, platform = process.plat
       '/usr/local/bin/agy'
     ];
     for (const c of macCandidates) {
-      if (fs.existsSync(c)) return c;
+      if (fs.existsSync(c)) {
+        const unwrapped = unwrapMacShellWrapperBinary(c);
+        if (unwrapped) return unwrapped;
+      }
     }
-    return macCandidates[0];
+    return null;
   }
 
   const candidates = [

@@ -211,6 +211,23 @@ async function tryHotInjectDetailed(options = {}) {
       if (historyData && !historyData.loading) cachedHistory = historyData;
     } catch { }
 
+    let chineseI18nConfig = null;
+    let chineseBundle = null;
+    if (cachedChineseConfig && cachedChineseConfig.enabled === true && String(cachedChineseConfig.language || '').toLowerCase() !== 'en') {
+      const dictPath = [path.join(__dirname, 'i18n', 'zh-CN.json'), path.join(stateDir, 'i18n', 'zh-CN.json')].find(p => fs.existsSync(p));
+      const rtPath = [path.join(__dirname, 'i18n', 'i18n-runtime.js'), path.join(stateDir, 'i18n', 'i18n-runtime.js')].find(p => fs.existsSync(p));
+      if (dictPath && rtPath) {
+        chineseI18nConfig = {
+          enabled: true,
+          language: cachedChineseConfig.language || 'zh-CN',
+          brandTitle: cachedChineseConfig.brandTitle || 'english'
+        };
+        const dictRaw = fs.readFileSync(dictPath, 'utf8').trim();
+        const rtRaw = fs.readFileSync(rtPath, 'utf8');
+        chineseBundle = `(function(){try{var _c=${JSON.stringify(chineseI18nConfig)};window.__AGY_I18N_CONFIG__=_c;globalThis.__AGY_I18N_CONFIG__=_c;if(window.__AGY_I18N_INITIALIZED__){if(typeof window.__AGY_RUN_FULL_SCAN__==="function")window.__AGY_RUN_FULL_SCAN__();return;}var _d=${dictRaw};window.__AGY_I18N_DATA__=_d;globalThis.__AGY_I18N_DATA__=_d;\n${rtRaw}\n}catch(e){if(typeof console!=="undefined"&&console.warn)console.warn("[AGY-i18n-CDP]",e);}})();`;
+      }
+    }
+
     for (const target of targets) {
       const targetOrigin = new URL(target.url).origin;
       const winEntry = { origin: targetOrigin, injected: false, rendererVersion: null, backendSource: null, backendVersion: null, error: null };
@@ -260,6 +277,20 @@ async function tryHotInjectDetailed(options = {}) {
         if (evalRes && !evalRes.exceptionDetails) {
           winEntry.injected = true;
           report.injectedCount++;
+          if (chineseBundle) {
+            try {
+              const i18nAlready = await cdpClient.evaluateValue('Boolean(window.__AGY_I18N_INITIALIZED__)', { timeoutMs: 2500 }).catch(() => false);
+              if (!i18nAlready) {
+                const i18nRes = await evalExpr(chineseBundle, 12000);
+                winEntry.chineseInjected = Boolean(i18nRes && !i18nRes.exceptionDetails);
+              } else {
+                await evalExpr(`window.__AGY_I18N_CONFIG__=globalThis.__AGY_I18N_CONFIG__=${JSON.stringify(chineseI18nConfig)};`, 2500);
+                winEntry.chineseInjected = true;
+              }
+            } catch (i18nErr) {
+              winEntry.chineseError = i18nErr?.message || String(i18nErr);
+            }
+          }
           try {
             const verifyRes = await evalExpr(`(async () => {
               const api = window.__AGContextMeter;

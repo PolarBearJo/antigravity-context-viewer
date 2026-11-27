@@ -2368,10 +2368,27 @@ function createAccountsManager(options = {}) {
               if (typeof openExternal === 'function') {
                 Promise.resolve(openExternal(authUrl)).catch(() => { });
               } else {
+                let openedByElectron = false;
                 try {
                   const { shell } = require('electron');
-                  shell?.openExternal?.(authUrl);
+                  if (shell && typeof shell.openExternal === 'function') {
+                    shell.openExternal(authUrl);
+                    openedByElectron = true;
+                  }
                 } catch { }
+                const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
+                if (!openedByElectron && !isTestEnv) {
+                  try {
+                    const { spawn } = require('child_process');
+                    if (process.platform === 'darwin') {
+                      spawn('/usr/bin/open', [authUrl], { detached: true, stdio: 'ignore' }).unref();
+                    } else if (process.platform === 'win32') {
+                      spawn('cmd.exe', ['/c', 'start', '', authUrl], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+                    } else {
+                      spawn('xdg-open', [authUrl], { detached: true, stdio: 'ignore' }).unref();
+                    }
+                  } catch { }
+                }
               }
             });
           };
