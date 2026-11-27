@@ -30,7 +30,7 @@
 
 ### 1. 克隆本仓库
 ```bash
-git clone https://github.com/Luoyue777/antigravity-context-viewer.git
+git clone https://github.com/PolarBearJo/antigravity-context-viewer.git
 cd antigravity-context-viewer
 ```
 
