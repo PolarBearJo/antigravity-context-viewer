@@ -1,3 +1,79 @@
+# Antigravity 对话上下文查看器与 Token 用量看板（macOS 免改盘定制版）
+
+> [!NOTE]
+> **版权声明与上游项目溯源（MIT License）**
+> - **原作者与上游项目**：本项目是 [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer)（原作者 **[ELVISCHEN](https://github.com/elviscjn-cjn)**，基于 `v0.9.3` / `c057717`，**MIT License**）的 macOS 免改盘定制分支。核心看板、配额监控、费用统计、热加载架构及基础代码著作权归原作者及上游社区贡献者所有。
+> - **客户端简体中文汉化上游**：内置汉化词典与运行时基于 [`antigravity-cn-community/Antigravity-Chinese-Localization`](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization)（**MIT License**，感谢 `aabbWei` 与 `antigravity-cn-community` 贡献者）。
+> - **完整开源许可与第三方致谢**：请务必保留并查阅仓库根目录的 [LICENSE](./LICENSE) 与 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
+
+---
+
+## ✨ 本仓库（macOS 免改盘分支）做了哪些增强？
+
+针对 macOS 客户端开启了 `ElectronAsarIntegrity`（SHA256）与 Apple 官方签名校验、无法直接改写 `app.asar` / `language_server` 的限制，本分支在**零修改 `/Applications/Antigravity.app` 磁盘文件**的前提下补充了以下适配与修复（详见 [macos-setup/CUSTOMIZATIONS.md](./macos-setup/CUSTOMIZATIONS.md)）：
+
+- **🛡️ 免改盘保签名 & 官方自动更新**：完全不碰客户端应用包，Google 官方签名与 `Squirrel.Mac`（`ShipIt`）自动更新始终完好。
+- **🇨🇳 CDP 热注入简体中文界面**：启动「Antigravity 启动器」时同步将内置 MIT 简体中文界面注入渲染层，刷新/新建窗口自动补挂。
+- **🚀 原生启动器 + 桌面快捷入口**：一键生成 `/Applications/Antigravity 启动器.app` 与桌面入口，不占两个 Dock 图标即可一键拉起客户端与后台守护。
+- **🔄 官方更新「重启以更新」自动重挂**：客户端更新重启为原生无 CDP 窗口后，`watch` 守护自动等待安装完成并重开补挂看板与汉化。
+- **🧹 修复 `Cmd + Q` 退出误重开 Bug**：退出 Antigravity 1 次即彻底关闭，不再被后台桥接残留误触发重启。
+- **🔧 多个上游 `live-host` / macOS 兼容修复**：修复免改盘模式下 OAuth 添加账号超时、`/predict-next-prompt` 路由白名单 403、Homebrew `agy` CLI 包装脚本误判告警。
+- **📏 安全防幻觉全局规则替代方案**：提供 [anti-hallucination-guardrails.md](./macos-setup/rules/anti-hallucination-guardrails.md) 原生全局规则，无需二进制改写即可获得核心防幻觉与工具约束（不建议在 macOS 上开启插件面板内修改 `language_server` 的 1~4 档增强）。
+
+---
+
+## 📦 macOS 一键安装与使用指南（面向新用户）
+
+### 前置依赖
+- macOS（Apple Silicon / Intel）与官方原版 `/Applications/Antigravity.app`
+- Node.js 18+（建议通过 Homebrew 安装：`brew install node`；本仓库零第三方 npm 依赖，**无需 `npm install`**）
+
+### 1. 克隆本仓库
+```bash
+git clone https://github.com/Luoyue777/antigravity-context-viewer.git
+cd antigravity-context-viewer
+```
+
+### 2. 运行 macOS 一键安装脚本
+```bash
+# 基础安装：生成 /Applications/Antigravity 启动器.app + 桌面快捷入口 + 默认开启免改盘汉化
+./macos-setup/install-macos-launcher.sh
+
+# 完整安装（推荐）：同时配置 agy CLI 状态栏与安全防幻觉全局规则
+./macos-setup/install-macos-launcher.sh --all
+```
+
+可用参数说明：
+- `--with-cli`：生成 `~/.local/bin/agy-context-statusline` 并配置 `~/.gemini/antigravity-cli/settings.json` 状态栏（自动保留原配置为 `settings.json.bak`）
+- `--with-rule`：安装防幻觉全局规则到 `~/.gemini/config/rules/anti-hallucination-guardrails.md`
+- `--all`：同时启用 `--with-cli` 与 `--with-rule`
+- `--no-desktop`：不在 `~/Desktop` 创建桌面快捷方式
+
+### 3. 日常启动与状态验证
+- **日常使用**：直接双击桌面或 `/Applications` 中的 **「Antigravity 启动器.app」** 即可（会自动拉起 Antigravity 并在后台静默挂载 Token 看板 + 简体中文界面）。
+- **检查运行状态与官方签名**：
+  ```bash
+  node cli.js status
+  codesign --verify --deep --strict /Applications/Antigravity.app
+  ```
+- **完全卸载清理**：
+  ```bash
+  ./macos-setup/uninstall-macos-launcher.sh
+  ```
+
+### 4. 如何跟进原作者仓库更新（Git 溯源）
+```bash
+git remote add upstream https://github.com/elviscjn-cjn/antigravity-context-viewer.git
+git fetch upstream
+git log --oneline main..upstream/main
+```
+
+---
+
+## 📖 原仓库完整文档（Upstream README）
+
+以下为原作者 [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer) 原版 README（含跨平台说明、Windows/CLI 用法及全体社区贡献者署名）：
+
 # Antigravity 对话上下文查看器与 Token 用量看板
 
 **简体中文** · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
