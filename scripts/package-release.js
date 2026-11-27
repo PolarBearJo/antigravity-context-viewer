@@ -18,58 +18,9 @@ const DIST_DIR = outDirArgIdx !== -1 && process.argv[outDirArgIdx + 1]
   ? path.resolve(process.argv[outDirArgIdx + 1])
   : (process.env.DIST_DIR ? path.resolve(process.env.DIST_DIR) : path.join(ROOT_DIR, 'dist', 'release'));
 
-const COMMON_FILES = [
-  'cli.js',
-  'install.js',
-  'restore.js',
-  'live-host.js',
-  'host-recovery.js',
-  'local-api.js',
-  'meter-main.js',
-  'meter-core.js',
-  'meter-renderer.js',
-  'meter-collector.js',
-  'meter-storage.js',
-  'meter-proxy.js',
-  'meter-cli-launcher.js',
-  'meter-cli-monitor.js',
-  'meter-cli-adapter.js',
-  'meter-cli-companion.js',
-  'meter-cli-ui.js',
-  'meter-context-unlock.js',
-  'meter-enhance.js',
-  'meter-rehydrate.js',
-  'meter-accounts.js',
-  'meter-next-prompt.js',
-  'autostart.js',
-  'macos-binary-utils.js',
-  'attachment_scan.py',
-  'asar-engine.js',
-  'modules-config.js',
-  'modular-installer.js',
-  'i18n/zh-CN.json',
-  'i18n/i18n-runtime.js',
-  'rehydrate/README.md',
-  'rehydrate/rehydrate_after_compact.py',
-  'unlock/README.md',
-  'unlock/language-server/README.md',
-  'unlock/language-server/patch-language_server.py',
-  'unlock/agy-cli/README.md',
-  'unlock/agy-cli/README-Windows.md',
-  'unlock/agy-cli/FINDINGS.md',
-  'unlock/agy-cli/agy-patch.py',
-  'unlock/agy-cli/apply.sh',
-  'unlock/agy-cli/verify_tui.py',
-  'package.json',
-  'README.md',
-  'README.en.md',
-  'README.ja.md',
-  'README.ko.md',
-  'README.es.md',
-  'AGENTS.md',
-  'THIRD_PARTY_NOTICES.md',
-  'LICENSE'
-];
+const {
+  RELEASE_COMMON_FILES: COMMON_FILES
+} = require('../src/runtime/runtime-manifest');
 
 const PLATFORMS = [
   { name: 'windows_amd64', scripts: ['install.bat', 'uninstall.bat', 'scripts/cli-window-helper.exe'] },

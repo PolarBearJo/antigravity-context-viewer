@@ -56953,6 +56953,51 @@ function createHostSettingsController(deps = {}) {
     return id.startsWith('settings-nav-item-') || tid.startsWith('settings-nav-item-');
   }
 
+  function isCloseActionButton(node) {
+    if (!node) return false;
+    const testId = String(node.getAttribute?.('data-testid') || '');
+    const ariaLbl = String(node.getAttribute?.('aria-label') || '');
+    const title = String(node.getAttribute?.('title') || '');
+    const cls = String(node.className || '');
+    const txt = String(node.textContent || '').trim();
+    if (/close/i.test(testId) || /close|关闭|關閉/i.test(ariaLbl) || /close|关闭|關閉/i.test(title)) return true;
+    if (/\bclose\b/i.test(cls)) return true;
+    if (/^(?:×|✕|✖|x)$/i.test(txt)) return true;
+    return false;
+  }
+
+  function isSettingsNavKeywordButton(node) {
+    if (!node || isCloseActionButton(node)) return false;
+    if (isHostNavTestId(node)) return true;
+    const label = String(node.textContent || '').trim();
+    const id = String(node.id || '').trim();
+    const tid = String(node.getAttribute?.('data-testid') || '').trim();
+    const settingsWordRe = /^(?:general|browser|account|models|agent|editor|notifications|terminal|shortcuts?|appearance|customizations?|privacy|security|billing|通用|应用|浏览器|瀏覽器|账号|帳號|账户|帳戶|模型|通知|终端|終端|快捷键|快捷鍵|外观|外觀|自定义|自訂)$/i;
+    return settingsWordRe.test(label) || settingsWordRe.test(id) || settingsWordRe.test(tid);
+  }
+
+  function isLikelyToastOrNonSettingsDialog(modal) {
+    if (!modal || modal.classList?.contains?.('settings-modal-container')) return false;
+    const checkSelfOrAncestor = (node) => {
+      if (!node) return false;
+      const role = String(node.getAttribute?.('role') || '');
+      const cls = String(node.className || '');
+      const tid = String(node.getAttribute?.('data-testid') || '');
+      return (
+        role === 'status' ||
+        role === 'alert' ||
+        /\b(?:toast|sonner|snackbar|notification)\b/i.test(cls) ||
+        /\b(?:toast|sonner|snackbar|notification)\b/i.test(tid)
+      );
+    };
+    if (checkSelfOrAncestor(modal)) return true;
+    if (typeof modal.closest === 'function') {
+      const hit = modal.closest('[role="status"], [role="alert"], [class*="toast" i], [class*="sonner" i], [class*="snackbar" i]');
+      if (hit) return true;
+    }
+    return false;
+  }
+
   function getNavButtons(container) {
     if (!container) return [];
     if (typeof container.querySelectorAll === 'function') {
@@ -56997,7 +57042,7 @@ function createHostSettingsController(deps = {}) {
         return explicitBrowserBtn;
       }
     }
-    const items = getNavButtons(navList);
+    const items = getNavButtons(navList).filter((b) => !isCloseActionButton(b));
     return (
       items.find((b) => b.id === 'settings-nav-item-Browser' || b.getAttribute?.('data-testid') === 'settings-nav-item-Browser') ||
       items.find((b) => /browser|浏览器|瀏覽器/i.test(String(b.textContent || b.id || b.getAttribute?.('data-testid') || ''))) ||
@@ -57131,8 +57176,17 @@ function createHostSettingsController(deps = {}) {
 
     for (const modal of candidates) {
       const browserBtn = modal.querySelector?.('#settings-nav-item-Browser, [data-testid="settings-nav-item-Browser"]') || (browserById && (modal.contains?.(browserById) || browserById.parentElement?.parentElement === modal) ? browserById : null);
+      const isExplicitSettingsModal = Boolean(modal.classList?.contains?.('settings-modal-container'));
+      const hasExplicitSidebarOrPane = Boolean(modal.querySelector?.('[data-testid="settings-sidebar"], button[id^="settings-nav-item-"], button[data-testid^="settings-nav-item-"], [data-settings-content-pane="true"], .settings-content-pane'));
+      const hasSettingsMarker = isExplicitSettingsModal || Boolean(browserBtn) || hasExplicitSidebarOrPane;
+      if (!hasSettingsMarker && isLikelyToastOrNonSettingsDialog(modal)) continue;
+
       const navBtns = getNavButtons(modal);
-      if (!browserBtn && navBtns.length === 0) continue;
+      const nonCloseBtns = navBtns.filter((b) => !isCloseActionButton(b));
+      const matchedSettingsBtns = nonCloseBtns.filter((b) => isSettingsNavKeywordButton(b));
+      if (!browserBtn && nonCloseBtns.length === 0) continue;
+      if (!browserBtn && !hasSettingsMarker && matchedSettingsBtns.length < 2) continue;
+
       let navList = null;
       if (browserBtn) {
         const directParent = browserBtn.parentElement;
@@ -57143,7 +57197,9 @@ function createHostSettingsController(deps = {}) {
           navList = directParent;
         }
       } else {
-        const sampleBtn = navBtns.find((b) => /general|browser|account|浏览器|通用/i.test(String(b.textContent || b.id || b.getAttribute?.('data-testid') || ''))) || navBtns[0];
+        if (matchedSettingsBtns.length === 0 && !hasExplicitSidebarOrPane) continue;
+        const sampleBtn = matchedSettingsBtns[0] || nonCloseBtns[0];
+        if (!sampleBtn) continue;
         const directParent = sampleBtn?.parentElement;
         const grandParent = directParent?.parentElement;
         navList = (grandParent && getNavButtons(grandParent).length > getNavButtons(directParent).length)
@@ -57151,7 +57207,9 @@ function createHostSettingsController(deps = {}) {
           : directParent;
       }
       if (!navList) continue;
+      if (!hasSettingsMarker && getNavButtons(navList).filter((b) => !isCloseActionButton(b)).length < 2) continue;
       const anchorBtn = findBrowserAnchorButton(navList, browserBtn);
+      if (!anchorBtn) continue;
       const contentPane = findContentPane(modal, navList);
       if (!contentPane) continue;
       lastMountDiagnostic = 'matched_settings_modal_container';
@@ -71152,7 +71210,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '6fa9255b969466ee',
+    buildId: '56788bd846234d38',
     version: METER_RENDERER_VERSION,
     ensureAlive: () => {
       if (state.disposed) return false;

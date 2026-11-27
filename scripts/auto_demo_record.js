@@ -16,7 +16,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { windowsTerminalPlacement } = require('../meter-cli-launcher');
+const { windowsTerminalPlacement } = require('../src/cli/meter-cli-launcher');
 
 // 集中化移动与停留节奏配置 (单位: ms)
 const TIMINGS = {
@@ -614,7 +614,7 @@ async function main() {
 
   async function preparePrivateCli() {
     if (!privacyMode || isDryRun) return null;
-    const real = require('../meter-cli-launcher').resolveCliExecutable();
+    const real = require('../src/cli/meter-cli-launcher').resolveCliExecutable();
     if (!real.ok) throw new Error('无法找到真实 CLI，隐私模式禁止回退');
     if (/\.(cmd|bat)$/i.test(real.exePath)) {
       const wrapper = fs.readFileSync(real.exePath, 'utf8');
