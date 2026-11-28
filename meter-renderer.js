@@ -26439,7 +26439,7 @@ function formatPeriodCalendarLabel(currentPeriod) {
     radialMenuOpen: false, radialClosing: false, radialAnchorMode: 'floating', radialCloseTimer: null, radialAlignTimer: null,
     orbLinkedPanel: null, orbCliFeedbackUntil: 0, orbCliFeedbackTimer: null, orbSwapAnimTimer: null,
     orbLastSnapshotKey: '', orbOverrideForTest: null,
-    lastTimelineFetchAt: 0, lastTimelineCallSig: '', callRenderTimer: null,
+    lastTimelineFetchAt: 0, lastTimelineCallSig: '', lastTurnFooterTimelineSyncKey: '', callRenderTimer: null,
     callEnterAnimTimer: null,
     speedBreakdownOpen: false, livePendingRequest: null, liveWaitTickTimer: null,
     lastRequestedModelByCascade: new Map(),
@@ -36333,8 +36333,38 @@ let activeCnyTimerId = null;
       }
 
       const { source, turns } = buildAuthoritativeMainTurns();
-      // 若主区回复条数多于已分段轮次数（或尚无时间线），后台静默拉取时间线做精确归属，绝不把 turns[0] 复制到每条回复
-      if (mainToolbars.length > turns.length && source !== 'timeline' && state.route && !state.timelineLoading && !state.timelineError && typeof fetchSessionTimeline === 'function') {
+      const mainRawCalls = rawCalls.filter(c => c && c.agentRole !== 'subagent' && c.callId);
+      const latestMainCall = mainRawCalls.length > 0 ? mainRawCalls[mainRawCalls.length - 1] : null;
+      const lastTimelineTurn = turns.length > 0 ? turns[turns.length - 1] : null;
+      const lastTimelineCall = (lastTimelineTurn && Array.isArray(lastTimelineTurn.calls) && lastTimelineTurn.calls.length > 0)
+        ? lastTimelineTurn.calls[lastTimelineTurn.calls.length - 1]
+        : null;
+      const latestMainSig = latestMainCall
+        ? `${mainRawCalls.length}|${typeof buildCallDisplaySignature === 'function' ? buildCallDisplaySignature(latestMainCall) : latestMainCall.callId}`
+        : '';
+      const timelineMissingLatestCall = Boolean(
+        latestMainCall
+        && (
+          !lastTimelineCall
+          || String(latestMainCall.callId) !== String(lastTimelineCall.callId || '')
+          || Number(latestMainCall.inputTokens || 0) > Number(lastTimelineCall.inputTokens || 0)
+          || Number(latestMainCall.outputTokens || 0) > Number(lastTimelineCall.outputTokens || 0)
+          || Number(latestMainCall.cacheReadTokens || 0) > Number(lastTimelineCall.cacheReadTokens || 0)
+        )
+      );
+      const needsTimelineSync = (mainToolbars.length > turns.length && source !== 'timeline') || timelineMissingLatestCall;
+      const footerSyncKey = `${mainToolbars.length}|${turns.length}|${latestMainSig}`;
+      // 若时间线尚无分段，或已持有的旧时间线落后于最新主代理请求（如未打开历史抽屉时新增了新一轮回复），自动补拉时间线
+      if (
+        needsTimelineSync
+        && state.route
+        && !state.timelineLoading
+        && !state.timelineError
+        && state.lastTurnFooterTimelineSyncKey !== footerSyncKey
+        && (!state.sessionTimeline || Date.now() - (state.lastTimelineFetchAt || 0) > 1200)
+        && typeof fetchSessionTimeline === 'function'
+      ) {
+        state.lastTurnFooterTimelineSyncKey = footerSyncKey;
         void fetchSessionTimeline(state.route, { force: false });
       }
 
@@ -62185,9 +62215,11 @@ function initCrossSessionInsightsControls() {
 
   function scheduleLatestCallRefresh({ allowTimelineRefresh = false } = {}) {
     if (state.disposed) return;
-    if (allowTimelineRefresh && state.historyDrawerOpen && state.route) {
+    if (allowTimelineRefresh && (state.historyDrawerOpen || showTurnFooterStats) && state.route) {
       const latest = resolveLatestSessionCallRecord();
-      const sig = buildCallDisplaySignature(latest);
+      const callsLen = Array.isArray(state.sessionCalls) ? state.sessionCalls.length : 0;
+      const baseSig = buildCallDisplaySignature(latest);
+      const sig = baseSig ? `${callsLen}|${baseSig}` : '';
       if (sig && sig !== state.lastTimelineCallSig && Date.now() - state.lastTimelineFetchAt > 1200) {
         state.lastTimelineCallSig = sig;
         void fetchSessionTimeline(state.route);
@@ -63328,7 +63360,7 @@ function initCrossSessionInsightsControls() {
         triggerImmediateCompactScan(id);
       }
       state.requestAt = Date.now(); state.requestError = '';
-      if (state.historyDrawerOpen) scheduleLatestCallRefresh({ allowTimelineRefresh: true });
+      if (state.historyDrawerOpen || showTurnFooterStats) scheduleLatestCallRefresh({ allowTimelineRefresh: true });
     } catch (e) { if (generation === state.generation && !state.disposed) state.requestError = e.name === 'AbortError' ? '读取超时' : e.message; }
     finally {
       clearTimeout(timeout);
@@ -63432,7 +63464,7 @@ function initCrossSessionInsightsControls() {
         state.requestAt = Number(result.data.scannedAt || Date.now());
       }
       renderFiles(result.data.session);
-      if (state.historyDrawerOpen) scheduleLatestCallRefresh({ allowTimelineRefresh: true });
+      if (state.historyDrawerOpen || showTurnFooterStats) scheduleLatestCallRefresh({ allowTimelineRefresh: true });
     } catch (e) {
       if (generation === state.generation && !state.disposed && myScanSeq === activeScanSeq) {
         state.scanError = e.message;
@@ -68220,7 +68252,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         ctxFocusedTreeCat: null, ctxAutoExpandedAuxRoute: null,
         timelineFileFilter: 'all', timelineFileQuery: '',
         timelineCmdFilter: 'all', timelineCmdQuery: '',
-        lastTimelineFetchAt: 0, lastTimelineCallSig: '',
+        lastTimelineFetchAt: 0, lastTimelineCallSig: '', lastTurnFooterTimelineSyncKey: '',
         speedBreakdownOpen: false, streamSampleTracker: null, liveSpeed: null, turnState: null, lastSpeedEval: null, speedOverrideForTest: null,
         pendingCompactForceScan: false, lastCompactForceScanAt: 0, hostContextWindowUsage: null,
         lastDomCompactingActive: false, lastDomCompactedBannerCount: -1,
@@ -68503,7 +68535,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '48a1281ec847d868',
+    buildId: 'e641467a487ac4be',
     version: METER_RENDERER_VERSION,
     ensureAlive: () => {
       if (state.disposed) return false;

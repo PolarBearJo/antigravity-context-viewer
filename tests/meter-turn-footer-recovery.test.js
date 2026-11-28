@@ -312,3 +312,174 @@ test('回复底部单次请求遥测微标：默认开启、多步汇总自动�
     h.sandbox.__AGContextMeter.dispose();
   }
 });
+
+test('未打开历史抽屉时新增新一轮请求：renderTurnFooterStats 自动刷新陈旧时间线并立即对齐最新一轮', async () => {
+  const h = harness();
+  try {
+    const elements = new Map();
+    const docElements = new Map();
+    const makeTb = () => ({
+      row: {
+        children: [],
+        prepend(n) { n.parentElement = this; this.children.unshift(n); },
+        appendChild(n) { n.parentElement = this; this.children.push(n); },
+        querySelector(sel) {
+          if (sel === '.ag-cm-turn-footer') return this.children.find(c => c.className === 'ag-cm-turn-footer') || null;
+          return null;
+        },
+        clientWidth: 600
+      },
+      get firstElementChild() { return this.row; },
+      getAttribute: () => null,
+      clientWidth: 600
+    });
+    const tb1 = makeTb();
+    const tb2 = makeTb();
+    const listeners = new Map();
+    const makeEl = () => {
+      const attrs = new Map();
+      const props = new Map();
+      const el = {
+        style: {
+          display: '', opacity: '',
+          setProperty(k, v) { props.set(k, v); },
+          removeProperty(k) { props.delete(k); },
+          getPropertyValue(k) { return props.get(k) || ''; }
+        },
+        children: [], hidden: false, textContent: '', title: '', tabIndex: 0,
+        get id() { return attrs.get('id') || ''; },
+        set id(v) { attrs.set('id', String(v)); if (v) docElements.set(String(v), el); },
+        get className() { return attrs.get('class') || ''; },
+        set className(v) { attrs.set('class', String(v || '')); },
+        classList: {
+          add(c) { const cur = (attrs.get('class') || '').split(/\s+/).filter(Boolean); if (!cur.includes(c)) cur.push(c); attrs.set('class', cur.join(' ')); },
+          remove(c) { const cur = (attrs.get('class') || '').split(/\s+/).filter(x => x && x !== c); attrs.set('class', cur.join(' ')); },
+          toggle(c, on) { if (on === undefined) on = !this.contains(c); if (on) this.add(c); else this.remove(c); },
+          contains(c) { return (attrs.get('class') || '').split(/\s+/).includes(c); }
+        },
+        addEventListener(t, fn) { if (!listeners.has(el)) listeners.set(el, new Map()); listeners.get(el).set(t, fn); },
+        removeEventListener(t) { listeners.get(el)?.delete(t); },
+        setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id' && v) docElements.set(String(v), el); },
+        getAttribute(k) { return attrs.get(k) ?? null; },
+        removeAttribute(k) { attrs.delete(k); },
+        remove() {
+          if (this.parentElement && Array.isArray(this.parentElement.children)) {
+            const idx = this.parentElement.children.indexOf(this);
+            if (idx >= 0) this.parentElement.children.splice(idx, 1);
+          }
+        },
+        appendChild(x) { if (x) { x.parentElement = this; this.children.push(x); } },
+        prepend(x) { if (x) { x.parentElement = this; this.children.unshift(x); } },
+        replaceChildren(...nodes) { this.children = []; for (const n of nodes) this.appendChild(n); },
+        querySelectorAll: () => [], querySelector: () => null
+      };
+      return el;
+    };
+    const root = {
+      innerHTML: '',
+      getElementById(id) {
+        if (!elements.has(id)) {
+          const el = makeEl();
+          el.id = id;
+          if (id.startsWith('chk-')) el.checked = false;
+          elements.set(id, el);
+        }
+        return elements.get(id);
+      },
+      querySelectorAll: () => [], querySelector: () => null, children: [], appendChild() {}
+    };
+    let first = true;
+    const host = makeEl();
+    host.attachShadow = () => root;
+    const cid = '11111111-1111-1111-1111-111111111111';
+    let timelineFetchCount = 0;
+    const call1 = { callId: 'call-turn-1', attributedModelLabel: 'Gemini 4 Neon', inputTokens: 1000, cacheReadTokens: 9000, outputTokens: 100, streamingTps: 110, date: '2026-11-28 12:00:00' };
+    const call2 = { callId: 'call-turn-2', attributedModelLabel: 'Gemini 4 Hydrogen', inputTokens: 2000, cacheReadTokens: 18000, outputTokens: 200, streamingTps: 220, date: '2026-11-28 12:01:00' };
+    const call3 = { callId: 'call-turn-3', attributedModelLabel: 'Gemini 4 Neon', inputTokens: 3000, cacheReadTokens: 27000, outputTokens: 300, streamingTps: 330, date: '2026-11-28 12:02:00' };
+    let timelinePayload = {
+      cascadeId: cid,
+      turns: [
+        { turnIndex: 1, calls: [call1] },
+        { turnIndex: 2, calls: [call2] }
+      ]
+    };
+    const sandbox = {
+      location: { protocol: 'https:', hostname: '127.0.0.1', pathname: `/c/${cid}`, search: '' },
+      localStorage: h.sandbox.localStorage,
+      window: {
+        location: { protocol: 'https:', hostname: '127.0.0.1', pathname: `/c/${cid}`, search: '' },
+        localStorage: h.sandbox.localStorage,
+        addEventListener() {}, removeEventListener() {},
+        contextMeterAPI: {
+          saveSettings: async () => ({ ok: true }),
+          getSessionTimeline: async () => {
+            timelineFetchCount++;
+            return { ok: true, data: timelinePayload };
+          }
+        }
+      },
+      document: {
+        body: makeEl(), head: makeEl(), documentElement: makeEl(),
+        createElement() { if (first) { first = false; return host; } return makeEl(); },
+        getElementById: id => docElements.get(id) || null,
+        querySelectorAll: sel => {
+          if (sel && sel.includes('cascade-system-message-toolbar')) return [tb1, tb2];
+          if (sel && sel.includes('.ag-cm-turn-footer')) return [tb1.row.children[0], tb2.row.children[0]].filter(Boolean);
+          return [];
+        },
+        querySelector: () => null,
+        addEventListener() {}, removeEventListener() {}
+      },
+      setTimeout, clearTimeout, setInterval, clearInterval,
+      AbortController,
+      fetch: async () => ({ ok: true, json: async () => ({ generatorMetadata: [] }) }),
+      __AGContextMeterCore: core,
+      console
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(source, sandbox);
+    const api = sandbox.__AGContextMeter;
+    try {
+      // 1. 初始仅有 2 轮且时间线与 sessionCalls 一致 -> 不应重复拉取
+      api.setComposerStateForTest({
+        route: cid,
+        sessionCalls: [call1, call2],
+        sessionTimeline: timelinePayload
+      });
+      assert.equal(timelineFetchCount, 0, '已对齐最新调用时不应发起冗余 timeline 请求');
+      assert.equal(tb2.row.children[0].getAttribute('data-call-id'), 'call-turn-2');
+
+      // 2. 未打开历史抽屉的情况下新增第 3 轮调用，且宿主 DOM 虚拟列表仍维持末尾 2 个工具栏 [tb1, tb2]
+      timelinePayload = {
+        cascadeId: cid,
+        turns: [
+          { turnIndex: 1, calls: [call1] },
+          { turnIndex: 2, calls: [call2] },
+          { turnIndex: 3, calls: [call3] }
+        ]
+      };
+      api.setComposerStateForTest({
+        route: cid,
+        sessionCalls: [call1, call2, call3]
+      });
+      for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+
+      assert.equal(timelineFetchCount, 1, '检测到旧时间线落后于最新主代理请求时必须自动触发刷新');
+      assert.equal(tb1.row.children[0].getAttribute('data-call-id'), 'call-turn-2');
+      assert.equal(tb2.row.children[0].getAttribute('data-call-id'), 'call-turn-3');
+      assert.match(tb2.row.children[0].textContent, /In 30\.0K/, '末尾回复必须立即刷新为第 3 轮统计');
+
+      // 3. 稳态下再次渲染不会重复拉取
+      api.setComposerStateForTest({
+        route: cid,
+        sessionCalls: [call1, call2, call3]
+      });
+      for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r));
+      assert.equal(timelineFetchCount, 1);
+    } finally {
+      api.dispose();
+    }
+  } finally {
+    h.sandbox.__AGContextMeter.dispose();
+  }
+});
