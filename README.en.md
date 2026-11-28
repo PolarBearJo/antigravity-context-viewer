@@ -1,3 +1,33 @@
+# Antigravity Context & Token Viewer (macOS Patch-Free Obsidian Prism Companion Fork)
+
+> [!NOTE]
+> **Copyright Attribution, License Boundary & Trademarks**
+> - **Upstream Project (MIT License)**: This fork is derived from [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer) by **[ELVISCHEN](https://github.com/elviscjn-cjn)** (`v0.9.3` / `c057717`, MIT License). Original telemetry, pricing, hot-reload architecture, and credits in [`LICENSE`](LICENSE), [`CONTRIBUTORS.md`](CONTRIBUTORS.md), and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) remain intact.
+> - **Strict MIT / GPL-3.0 Separation from Obsidian Prism**: [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) is licensed under **GPL-3.0**. This repository remains **MIT-licensed** and contains **zero lines of Obsidian Prism source code, icons, styles, or assets**, with no affiliation or endorsement. Users install Obsidian Prism separately from its official repository under GPL-3.0; both tools operate independently via Antigravity's standard CDP debugging port.
+> - **Trademarks & Disclaimer**: `Antigravity`, `Google`, and `Obsidian Prism` are trademarks of their respective owners. This is an unofficial community tool; on macOS it runs completely patch-free to preserve Apple code signatures and official auto-updates.
+
+### Companion Slimming & Quick macOS Setup
+
+To act as a zero-overlap companion to **Obsidian Prism**, overlapping host DOM i18n/brand title (`i18n/`, `modules.chinese`), next-prompt suggestion (`meter-next-prompt.js`), simplified model picker cleanup, and the composer bottombar/radial menu (`#composer-status-bar`) were removed (see git tag `v0.9.3-full-archive` for the full un-slimmed archive). Kept features include: **minimal circular topbar ring** (`topbarMode: 'compact'`), **per-turn footer stats badge** (`showTurnFooterStats: true`), **standalone macOS Notification localization** (`src/runtime/macos-notification-i18n.js`, zero DOM scan), multi-account OAuth pools & auto-switch, token ledger/heatmaps/API cost/speed telemetry, 3-tier macOS global rules engine, Post-Compact Rehydration, and `agy` CLI tools.
+
+- **Requires**: macOS + official `/Applications/Antigravity.app` + Node.js `>= 22.4` (zero third-party npm dependencies; no `npm install` needed).
+- **Option A (Recommended · Co-located with Obsidian Prism)**:
+  ```bash
+  # 1. Install Obsidian Prism separately from its upstream repository first
+  # 2. Clone this repo and attach the external companion watcher hook to Antigravity Prism.app:
+  git clone https://github.com/PolarBearJo/antigravity-context-viewer.git
+  cd antigravity-context-viewer
+  ./macos-setup/attach-prism-launcher.sh --all   # or omit --all for launcher hook only; --detach to revert
+  ```
+- **Option B (Standalone without Obsidian Prism)**:
+  ```bash
+  ./macos-setup/install-macos-launcher.sh --all   # or simply run: node cli.js watch
+  ```
+
+---
+
+## Upstream Documentation
+
 # Antigravity Context & Token Viewer
 
 [简体中文](README.md) · **English** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)

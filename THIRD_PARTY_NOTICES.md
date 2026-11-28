@@ -2,6 +2,9 @@
 
 ## 1. Antigravity-Chinese-Localization（Antigravity 客户端界面汉化）
 
+> [!NOTE]
+> 为配合 **Obsidian Prism** 消除功能重叠，本分支已移除内置整页汉化词典 `i18n/zh-CN.json` 与 DOM 翻译运行时 `i18n/i18n-runtime.js`，仅保留独立轻量的 macOS 系统通知中心汉化运行时 `src/runtime/macos-notification-i18n.js`（历史完整归档见 Git 标签 `v0.9.3-full-archive`）。以下保留原上游 MIT 许可与版权致谢声明以维持完整溯源。
+
 Antigravity 界面汉化基于 Antigravity-Chinese-Localization，感谢 aabbWei 与 antigravity-cn-community 贡献者。
 
 - **上游仓库**：<https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization>

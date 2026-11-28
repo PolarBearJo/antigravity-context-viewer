@@ -58,17 +58,17 @@ if [[ ! -f "${REPO_DIR}/cli.js" ]]; then
   exit 1
 fi
 
-NODE_BIN="$(command -v node || true)"
-if [[ -z "${NODE_BIN}" ]]; then
-  for candidate in /opt/homebrew/bin/node /usr/local/bin/node; do
-    if [[ -x "${candidate}" ]]; then
+NODE_BIN=""
+for candidate in "$(command -v node 2>/dev/null || true)" /opt/homebrew/bin/node /usr/local/bin/node; do
+  if [[ -n "${candidate}" && -x "${candidate}" ]]; then
+    if "${candidate}" -e 'const [M, m] = process.versions.node.split(".").map(Number); if (M < 22 || (M === 22 && m < 4)) process.exit(1);' 2>/dev/null; then
       NODE_BIN="${candidate}"
       break
     fi
-  done
-fi
+  fi
+done
 if [[ -z "${NODE_BIN}" || ! -x "${NODE_BIN}" ]]; then
-  echo "❌ 未找到 Node.js (>=18)。请先安装 Node.js（例如: brew install node）。" >&2
+  echo "❌ 未找到满足要求的 Node.js (>= 22.4)。请先安装或升级 Node.js（例如: brew install node）。" >&2
   exit 1
 fi
 
@@ -170,7 +170,7 @@ fi
 touch "${LAUNCHER_APP}"
 echo "✅ 已安装启动器: ${LAUNCHER_APP}"
 
-# 仅在 modules.json 尚不存在时初始化默认免改盘简体中文配置，不覆盖用户已有偏好
+# 仅在 modules.json 尚不存在时初始化默认免改盘通知汉化配置，不覆盖用户已有偏好
 STATE_DIR="${HOME}/Library/Application Support/AntigravityContextMeter"
 MODULES_FILE="${STATE_DIR}/modules.json"
 if [[ ! -f "${MODULES_FILE}" ]]; then
@@ -182,16 +182,14 @@ if [[ ! -f "${MODULES_FILE}" ]]; then
     "meter": {
       "enabled": true
     },
-    "chinese": {
+    "notificationI18n": {
       "enabled": true,
-      "language": "zh-CN",
-      "brandTitle": "english",
-      "desktopOnly": true
+      "language": "zh-CN"
     }
   }
 }
 EOF
-  echo "✅ 已初始化默认插件配置（开启免改盘简体中文）: ${MODULES_FILE}"
+  echo "✅ 已初始化默认插件配置（开启独立 macOS 通知中心汉化）: ${MODULES_FILE}"
 fi
 
 # 桌面快捷入口

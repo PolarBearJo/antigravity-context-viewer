@@ -32,6 +32,13 @@ if [[ -d "${LAUNCHER_APP}" ]]; then
   echo "🗑️ 已移除启动器: ${LAUNCHER_APP}"
 fi
 
+for PRISM_APP in "${HOME}/Applications/Antigravity Prism.app" "/Applications/Antigravity Prism.app"; do
+  PRISM_LAUNCH="${PRISM_APP}/Contents/MacOS/launch"
+  if [[ -f "${PRISM_LAUNCH}" ]] && grep -q "antigravity-context-viewer companion" "${PRISM_LAUNCH}" 2>/dev/null; then
+    "${SCRIPT_DIR}/attach-prism-launcher.sh" --detach --prism-app "${PRISM_APP}" || true
+  fi
+done
+
 if [[ -f "${STATUS_WRAPPER}" ]]; then
   rm -f "${STATUS_WRAPPER}"
   echo "🗑️ 已移除 agy CLI 状态栏脚本: ${STATUS_WRAPPER}"
