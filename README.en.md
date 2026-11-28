@@ -11,13 +11,13 @@
 To act as a zero-overlap companion to **Obsidian Prism**, overlapping host DOM i18n/brand title (`i18n/`, `modules.chinese`), next-prompt suggestion (`meter-next-prompt.js`), simplified model picker cleanup, and the composer bottombar/radial menu (`#composer-status-bar`) were removed (see git tag `v0.9.3-full-archive` for the full un-slimmed archive). Kept features include: **minimal circular topbar ring** (`topbarMode: 'compact'`), **per-turn footer stats badge** (`showTurnFooterStats: true`), **standalone macOS Notification localization** (`src/runtime/macos-notification-i18n.js`, zero DOM scan), multi-account OAuth pools & auto-switch, token ledger/heatmaps/API cost/speed telemetry, 3-tier macOS global rules engine, Post-Compact Rehydration, and `agy` CLI tools.
 
 - **Requires**: macOS + official `/Applications/Antigravity.app` + Node.js `>= 22.4` (zero third-party npm dependencies; no `npm install` needed).
-- **Option A (Recommended · Co-located with Obsidian Prism)**:
+- **Option A (Recommended · One-Command Install for Both Obsidian Prism + Companion)**:
+  Prompts to fetch upstream [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) (GPL-3.0) live at install time—zero Prism source is bundled here—installs it, and attaches our companion daemon hook into `Antigravity Prism.app`:
   ```bash
-  # 1. Install Obsidian Prism separately from its upstream repository first
-  # 2. Clone this repo and attach the external companion watcher hook to Antigravity Prism.app:
   git clone https://github.com/PolarBearJo/antigravity-context-viewer.git
   cd antigravity-context-viewer
-  ./macos-setup/attach-prism-launcher.sh --all   # or omit --all for launcher hook only; --detach to revert
+  ./macos-setup/install-all.sh --all          # add -y/--yes for non-interactive; --update-prism to upgrade; --uninstall-all to remove both
+  # Or if Obsidian Prism is already installed: ./macos-setup/attach-prism-launcher.sh --all
   ```
 - **Option B (Standalone without Obsidian Prism)**:
   ```bash

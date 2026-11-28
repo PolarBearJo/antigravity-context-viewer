@@ -47,18 +47,17 @@ cd antigravity-context-viewer
 
 ### 2. 选择适合你的部署方式
 
-#### 路线 A（推荐）：搭配 Obsidian Prism 作为双插件统一启动
-1. 先按 [Obsidian Prism 官方仓库](https://github.com/RMvdesi/obsidian-prism) 说明完成主插件安装与部署（默认会生成 `~/Applications/Antigravity Prism.app`）。
-2. 在本仓库根目录运行伴侣挂钩脚本（不包含任何 Prism 代码，仅在对方启动脚本中注入可逆的外部守护调用）：
-   ```bash
-   # 仅挂载守护进程到 Antigravity Prism.app，并初始化默认通知汉化配置
-   ./macos-setup/attach-prism-launcher.sh
+#### 路线 A（推荐）：一条命令同时安装 Obsidian Prism + 本伴侣插件
+只需克隆本仓库并执行一条命令，脚本会在你的确认下从官方 [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism)（GPL-3.0）仓库实时拉取主插件完成部署，再自动将本精简伴侣（MIT）挂钩注入统一启动器（本仓库零搬运任何 Prism 源码，严格保持双协议隔离）：
+```bash
+# 安装 Obsidian Prism + 本伴侣，并启用 agy CLI 状态栏与安全防幻觉全局规则（保留已有自定义规则）
+./macos-setup/install-all.sh --all
 
-   # 完整部署（推荐）：额外启用 agy CLI 终端状态栏与安全防幻觉全局规则（保留你已有的自定义规则不覆盖）
-   ./macos-setup/attach-prism-launcher.sh --all
-   ```
-3. **日常使用**：直接打开或把 **`~/Applications/Antigravity Prism.app`** 拖入程序坞（Dock）点击使用，即可同时激活 **Obsidian Prism** 与 **精简版上下文看板**。
-   > 若今后更新/重装 Obsidian Prism 覆盖了 `Antigravity Prism.app`，重新执行一次 `./macos-setup/attach-prism-launcher.sh` 即可；如需无损移除挂钩，执行 `./macos-setup/attach-prism-launcher.sh --detach`。
+# 如仅需双插件本体（不改 CLI 与全局规则）：
+./macos-setup/install-all.sh
+```
+- **日常使用**：直接打开或把 **`~/Applications/Antigravity Prism.app`** 拖入程序坞（Dock）点击使用，即可同时激活 **Obsidian Prism** 与 **精简版上下文看板**。
+- **更新与维护**：日后需要同步最新版 Obsidian Prism 并自动补挂伴侣时，执行 `./macos-setup/install-all.sh --update-prism`；如果本机此前已自行安装过 Prism 只需补挂伴侣，可直接运行 `./macos-setup/attach-prism-launcher.sh --all`（解绑伴侣加 `--detach`）。
 
 #### 路线 B：独立使用（不安装 Obsidian Prism）
 ```bash
@@ -78,8 +77,11 @@ node cli.js status
 # 验证官方客户端数字签名完好未篡改
 codesign --verify --deep --strict /Applications/Antigravity.app
 
-# 完全卸载（自动无损解绑 Antigravity Prism.app 伴侣挂钩、清理独立启动器与 CLI 状态栏）
+# 仅卸载本插件（自动无损解绑 Antigravity Prism.app 伴侣挂钩、清理独立启动器与 CLI 状态栏）
 ./macos-setup/uninstall-macos-launcher.sh
+
+# 一键卸载全部（同时卸载 Obsidian Prism 与本伴侣）
+./macos-setup/install-all.sh --uninstall-all
 ```
 
 ### 4. 跟进上游更新（Git 溯源）
@@ -117,7 +119,7 @@ antigravity-context-viewer/
 │   ├── core/                     # meter-core、采集器、OAuth 多账号池、三档全局规则与热更新引擎
 │   ├── installer/                # ASAR 引擎、Preload 钩子、Post-Compact Rehydration 部署器
 │   └── renderer/                 # 前端渲染层源码（极简顶栏圆环、尾部统计角标、图表与融合设置页）
-├── macos-setup/                  # attach-prism-launcher.sh / install-macos-launcher.sh / 卸载脚本与规则模板
+├── macos-setup/                  # install-all.sh / attach-prism-launcher.sh / 独立安装与卸载脚本及规则模板
 ├── docs/                         # 架构说明（ARCHITECTURE.md）与 UI/CLI 评估文档
 ├── rehydrate/                    # 上下文压缩自动恢复 Python Hook
 ├── unlock/                       # 上下文长度跨平台辅助工具与文档
