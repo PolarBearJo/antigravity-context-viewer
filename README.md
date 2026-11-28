@@ -63,7 +63,7 @@ cd antigravity-context-viewer
 # 如仅需双插件本体（不改 CLI 与全局规则）：
 ./macos-setup/install-all.sh
 ```
-- **日常使用**：直接打开或把 **`~/Applications/Antigravity Prism.app`** 拖入程序坞（Dock）点击使用，即可同时激活 **Obsidian Prism** 与 **精简版上下文看板**。
+- **日常使用**：直接打开或把 **`~/Applications/Antigravity Prism.app`** 拖入程序坞（Dock）点击使用，即可同时激活 **Obsidian Prism** 与 **精简版上下文看板**。安装脚本会自动为启动器配置本仓库原创「黑曜石棱镜 × 发光圆环」图标（[AppIcon.icns](./macos-setup/assets/AppIcon.icns)，如需保留原样可加 `--no-icon`）。
 - **更新与维护**：日后需要同步最新版 Obsidian Prism 并自动补挂伴侣时，执行 `./macos-setup/install-all.sh --update-prism`；如果本机此前已自行安装过 Prism 只需补挂伴侣，可直接运行 `./macos-setup/attach-prism-launcher.sh --all`（解绑伴侣加 `--detach`）。
 
 #### 路线 B：独立使用（不安装 Obsidian Prism）

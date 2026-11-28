@@ -11,6 +11,7 @@ PRISM_APP=""
 DETACH=0
 WITH_CLI=0
 WITH_RULE=0
+NO_ICON=0
 
 usage() {
   cat <<'EOF'
@@ -25,6 +26,7 @@ usage() {
   --with-cli          配置 agy CLI 终端状态栏 (~/.local/bin/agy-context-statusline)
   --with-rule         安装安全版防幻觉全局规则 (~/.gemini/config/rules/anti-hallucination-guardrails.md)
   --all               同时启用 --with-cli 与 --with-rule
+  --no-icon           跳过配置原创「黑曜石棱镜 × 发光圆环」应用图标
   -h, --help          显示本帮助信息
 EOF
 }
@@ -54,6 +56,10 @@ while [[ $# -gt 0 ]]; do
     --all)
       WITH_CLI=1
       WITH_RULE=1
+      shift
+      ;;
+    --no-icon)
+      NO_ICON=1
       shift
       ;;
     -h|--help)
@@ -227,6 +233,18 @@ if [[ "${DETACH}" -eq 1 ]]; then
 fi
 
 echo "✅ 已挂载统一启动器: ${PRISM_APP}"
+
+CUSTOM_ICON="${SCRIPT_DIR}/assets/AppIcon.icns"
+if [[ "${NO_ICON}" -eq 0 && -f "${CUSTOM_ICON}" ]]; then
+  mkdir -p "${PRISM_APP}/Contents/Resources"
+  cp "${CUSTOM_ICON}" "${PRISM_APP}/Contents/Resources/AppIcon.icns"
+  touch "${PRISM_APP}"
+  LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+  if [[ -x "${LSREGISTER}" ]]; then
+    "${LSREGISTER}" -f "${PRISM_APP}" >/dev/null 2>&1 || true
+  fi
+  echo "✅ 已设置启动器原创图标: ${PRISM_APP}/Contents/Resources/AppIcon.icns"
+fi
 
 # 仅在 modules.json 尚不存在时初始化默认免改盘通知汉化配置，不覆盖用户已有偏好
 STATE_DIR="${HOME}/Library/Application Support/AntigravityContextMeter"

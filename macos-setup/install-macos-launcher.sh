@@ -85,9 +85,12 @@ LOG_FILE="${HOME}/Library/Logs/antigravity-context-meter.log"
 
 mkdir -p "${MACOS_DIR}" "${RES_DIR}" "${HOME}/Library/Logs"
 
-# 复用官方应用图标，缺失时不强制失败
+# 优先使用本仓库原创黑曜石棱镜图标，缺失时再回退复用本机官方应用图标
 ICON_SRC=""
-if [[ -d "${AG_APP}/Contents/Resources" ]]; then
+CUSTOM_ICON="${SCRIPT_DIR}/assets/AppIcon.icns"
+if [[ -f "${CUSTOM_ICON}" ]]; then
+  ICON_SRC="${CUSTOM_ICON}"
+elif [[ -d "${AG_APP}/Contents/Resources" ]]; then
   if [[ -f "${AG_APP}/Contents/Resources/icon.icns" ]]; then
     ICON_SRC="${AG_APP}/Contents/Resources/icon.icns"
   else
