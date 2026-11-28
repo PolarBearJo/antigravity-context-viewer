@@ -24,6 +24,11 @@ To act as a zero-overlap companion to **Obsidian Prism**, overlapping host DOM i
   ./macos-setup/install-macos-launcher.sh --all   # or simply run: node cli.js watch
   ```
 
+> [!IMPORTANT]
+> **Always Launch Antigravity via the Generated Launcher `.app` (Not Stock `Antigravity.app`)**
+> - **Why**: Opening stock `/Applications/Antigravity.app` directly omits the CDP debugging port, so **neither Obsidian Prism nor this companion plugin can attach**. If Antigravity was launched bare or just auto-updated, click the launcher once and confirm the relaunch prompt (tip: replace the Dock icon with the launcher).
+> - **Why No Prebuilt `.app` Is Bundled in Git**: Local repo/Node paths vary per machine, and bundling third-party scripts (GPL-3.0) or proprietary `.icns` icons is avoided for license/trademark hygiene. Running the setup scripts above automatically generates the ready-to-use `.app` on your machine (`~/Applications/Antigravity Prism.app` for Option A, `/Applications/Antigravity 启动器.app` for Option B).
+
 ---
 
 ## Upstream Documentation

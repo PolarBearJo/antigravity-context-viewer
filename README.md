@@ -47,6 +47,13 @@ cd antigravity-context-viewer
 
 ### 2. 选择适合你的部署方式
 
+> [!IMPORTANT]
+> **务必通过启动器 `.app` 启动 Antigravity（不要直接点击官方原版图标）**
+> - **为什么必须用启动器**：直接打开原版 `/Applications/Antigravity.app` 不会开启 CDP 调试端口，导致 **Obsidian Prism 与本插件都无法注入生效**。如果客户端正在无端口运行或刚完成官方更新，只需点击一次启动器并在弹窗中确认重启即可恢复挂载；建议直接将启动器图标拖入程序坞（Dock）替代原版图标。
+> - **启动器为何不在仓库中预打包分发**：每个人的仓库路径与 `node` 路径不同，且为了避免在仓库中直接分发第三方启动脚本（GPL-3.0）或官方 `.icns` 图标，**本仓库不直接附带预打包的 `.app` 文件**，而是在你运行下方安装脚本后**自动在本机现场生成**：
+>   - 路线 A（双插件共用）：自动生成 `~/Applications/Antigravity Prism.app`
+>   - 路线 B（独立使用）：自动生成 `/Applications/Antigravity 启动器.app`（及桌面入口）
+
 #### 路线 A（推荐）：一条命令同时安装 Obsidian Prism + 本伴侣插件
 只需克隆本仓库并执行一条命令，脚本会在你的确认下从官方 [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism)（GPL-3.0）仓库实时拉取主插件完成部署，再自动将本精简伴侣（MIT）挂钩注入统一启动器（本仓库零搬运任何 Prism 源码，严格保持双协议隔离）：
 ```bash
