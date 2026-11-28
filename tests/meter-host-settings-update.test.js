@@ -533,20 +533,19 @@ test('Phase 7.1: 宿主原生设置融合单实例挂载、无损切换与恢复
     const pageEl = h.docElements.get('ag-cm-host-settings-page');
     assert.equal(pageEl.hidden, false);
 
-    // 双向实时同步 1：在宿主设置专页切换 下一句预测 -> 插件面板复选框同步改变并保存
-    const hsSwNext = h.docElements.get('ag-ns-sw-nextPromptEnabled');
-    assert.ok(hsSwNext, '必须渲染 #ag-ns-sw-nextPromptEnabled');
-    hsSwNext.click();
-    assert.equal(h.elements.get('chk-next-prompt-enabled').checked, true);
-    assert.equal(api.getUpdateStateForTest().nextPromptEnabled, true);
-    assert.equal(hsSwNext.getAttribute('aria-checked'), 'true');
-    assert.ok(h.savedSettingsPayloads.some((p) => p.nextPromptEnabled === true));
+    // 双向实时同步 1：在宿主设置专页切换 通知汉化 -> 插件面板复选框同步改变并持久化
+    const hsSwNotif = h.docElements.get('ag-ns-sw-notificationI18n');
+    assert.ok(hsSwNotif, '必须渲染 #ag-ns-sw-notificationI18n');
+    const prevChecked = hsSwNotif.getAttribute('aria-checked') === 'true';
+    hsSwNotif.click();
+    assert.equal(h.elements.get('chk-notif-i18n-enabled').checked, !prevChecked);
+    assert.equal(hsSwNotif.getAttribute('aria-checked'), String(!prevChecked));
 
-    // 双向实时同步 2：在插件面板切换 chk-next-prompt-enabled -> 宿主专页开关同步还原
-    const mainChkNext = h.elements.get('chk-next-prompt-enabled');
-    mainChkNext.checked = false;
-    mainChkNext.trigger('change', { target: mainChkNext });
-    assert.equal(hsSwNext.getAttribute('aria-checked'), 'false');
+    // 双向实时同步 2：在插件面板切换 chk-notif-i18n-enabled -> 宿主专页开关同步还原
+    const mainChkNotif = h.elements.get('chk-notif-i18n-enabled');
+    mainChkNotif.checked = prevChecked;
+    mainChkNotif.trigger('change', { target: mainChkNotif });
+    assert.equal(hsSwNotif.getAttribute('aria-checked'), String(prevChecked));
 
     // 双向实时同步 3：测试版通道开关双向同步
     const hsSwBeta = h.docElements.get('ag-ns-sw-betaChannel');
@@ -646,12 +645,12 @@ test('Phase 7.2: 严格三态更新流程、跨热加载校验对齐后转 Activ
     assert.equal(h.docElements.get('ag-hs-btn-restart-host').hidden, true);
 
     // 开启设置项后触发更新失败：必须停留在 error 且保留设置、允许重试
-    api.setNextPromptEnabledForTest(true);
+    api.setTurnFooterStatsEnabledForTest(false);
     await api.checkUpdate(true);
     await api.applyUpdate();
     const afterFail = api.getStrictUpdateState();
     assert.equal(afterFail.stage, 'error');
-    assert.equal(api.getUpdateStateForTest().nextPromptEnabled, true, '更新失败不得重置已有配置');
+    assert.equal(api.getTurnFooterStatsForTest().enabled, false, '更新失败不得重置已有配置');
     assert.equal(h.docElements.get('ag-hs-btn-apply-update').hidden, false, '更新失败必须保留重试按钮');
 
     // 模拟跨热重载升级验证：新前端已到当前版本，后端尚未对齐前停在 pending_restart，对齐后才转 active
@@ -730,15 +729,16 @@ test('Phase 7.2: live-host HTTP /apply-update 与 /shutdown 并发防早退保�
   }
 });
 
-test('Phase 7.3: 底栏开关解耦、#csb-group-status 直达与窄窗优先露出 + 新增三语零括号检验', async () => {
-  // 1. 静态检查: #composer-status-bar 初始 hidden 且 Shadow DOM 严格隐身（防 Issue #101 顶栏泄露）
-  assert.match(TPL_SOURCE, /<div id="composer-status-bar" class="composer-status-bar" data-dock="composer" hidden>/);
-  assert.match(STYLES_SOURCE, /:host #composer-status-bar,\s*\.composer-status-bar\[hidden\]\s*\{\s*display:\s*none !important;/);
-  assert.match(STYLES_SOURCE, /\.composer-status-bar\[data-csb-width="tight"\] \.csb-runtime-pill[\s\S]*order:\s*-10 !important/);
+test('Phase 7.3: 底栏重叠入口移除、顶栏默认极简圆环 + 新增三语零括号检验', async () => {
+  // 1. 静态检查: 与 Obsidian Prism 重叠的底栏 #composer-status-bar 与底栏径向入口已移除
+  assert.doesNotMatch(TPL_SOURCE, /id="composer-status-bar"/);
+  assert.doesNotMatch(TPL_SOURCE, /id="row-composer-quota"/);
+  assert.doesNotMatch(TPL_SOURCE, /id="row-radial-bottombar"/);
+  assert.match(TPL_SOURCE, /id="notif-i18n-card"/);
 
   // 2. 新增 i18n 词条三语完备且严禁中英文括号
   const keys = [
-    'update.doneLiveSynced', 'composer.runtime.clickHint',
+    'update.doneLiveSynced', 'ns.notifI18n.title',
     'hostSettings.subtitle', 'hostSettings.sec.version', 'hostSettings.stage.downloaded',
     'hostSettings.stage.pendingRestart', 'hostSettings.stage.active', 'hostSettings.beta.label'
   ];
@@ -751,24 +751,13 @@ test('Phase 7.3: 底栏开关解耦、#csb-group-status 直达与窄窗优先露
     assert.doesNotMatch(match[0], /[（）\(\)]/, `${key} 不得包含括号`);
   }
 
-  // 3. 运行时底栏窄窗 tight 下 widthMode 更新与 #csb-group-status 点击直达且不触发五线卡片
+  // 3. 默认 compact 顶栏模式与每轮尾部徽标保留契约
   const h = createHostSettingsTestHarness();
   const api = h.sandbox.__AGContextMeter;
   try {
     await h.flush();
-    h.sandbox.window.innerWidth = 420;
-    api.setComposerStateForTest({
-      allTurns: [1],
-      sessionCalls: [{ callId: 'c1', inputTokens: 1200, outputTokens: 200, cacheReadTokens: 800 }],
-      sessionStats: { usedTokens: 2000, limitTokens: 100000 }
-    });
-    assert.equal(h.elements.get('composer-status-bar').getAttribute('data-csb-width'), 'tight');
-
-    const statusBtn = h.elements.get('csb-group-status');
-    assert.match(statusBtn.getAttribute('data-tooltip') || '', /点击查看实时请求/);
-    statusBtn.click();
-    assert.equal(h.elements.get('panel-tokens').hidden, false, '#csb-group-status 点击必须直达实时请求与用量面板');
-    assert.equal(h.elements.get('token-five-line-card').hidden, true, '必须保持 token-five-line-card 隐藏契约');
+    assert.equal(h.host.getAttribute('data-topbar-mode'), 'compact');
+    assert.equal(api.getTurnFooterStatsForTest().enabled, true);
   } finally {
     api.dispose();
   }

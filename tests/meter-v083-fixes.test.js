@@ -350,76 +350,6 @@ test('0.8.3 修复验证 3: 居中统一模态重启弹窗、立即可见、绝�
   h.api.dispose();
 });
 
-test('0.8.3 修复验证 4: 品牌三态逻辑仅针对左上角品牌文字，不修改 document.title', async () => {
-  // 导入运行时核心脚本进行单元测试
-  const runtimeCode = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
-  const root = {
-    setTimeout: (fn) => setTimeout(fn, 0),
-    clearTimeout: () => { },
-    setInterval: () => 1,
-    clearInterval: () => { },
-    document: {
-      title: 'main.py - Antigravity',
-      readyState: 'complete',
-      documentElement: { tagName: 'HTML', nodeType: 1 },
-      addEventListener() { }
-    }
-  };
-  root.window = root;
-  const ctx = vm.createContext(root);
-  vm.runInContext(runtimeCode, ctx);
-
-  const formatTitle = root.__AGY_FORMAT_BRAND_TITLE__;
-  const applyBrand = root.__AGY_APPLY_BRAND_TEXT__;
-  assert.equal(typeof formatTitle, 'function');
-  assert.equal(typeof applyBrand, 'function');
-
-  // 模拟桌面客户端左上角品牌节点（通过视口几何坐标或拖拽特征识别，不依赖 VS Code class）
-  const mockDesktopClientBrand = {
-    tagName: 'SPAN',
-    className: 'app-logo-text',
-    getBoundingClientRect: () => ({ top: 12, left: 24, width: 90, height: 22 }),
-    closest: () => null
-  };
-
-  // 1. 测试「隐藏」模式：文字隐藏，但 document.title 绝对保持原样不修改
-  root.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-CN', brandTitle: 'hidden' };
-  assert.equal(formatTitle('app.js - Antigravity'), 'app.js - Antigravity', '不顺带修改 document.title');
-
-  // 模拟顶栏元素
-  const mockParentTitlebar = {
-    tagName: 'DIV',
-    className: 'part titlebar',
-    closest: (sel) => sel.includes('.part.titlebar') ? mockParentTitlebar : null
-  };
-  assert.equal(applyBrand('Antigravity', mockParentTitlebar), '');
-  assert.equal(applyBrand('Google Antigravity', mockParentTitlebar), '');
-  assert.equal(applyBrand('Antigravity', mockDesktopClientBrand), '', '桌面客户端左上角品牌位必须能被正确隐藏');
-
-  // 模拟正文普通元素（非标题栏，如段落、聊天内容，严防误伤正文）
-  const mockParentBody = {
-    tagName: 'P',
-    className: 'chat-content',
-    closest: (sel) => sel.includes('p') ? mockParentBody : null
-  };
-  assert.equal(applyBrand('Antigravity', mockParentBody), null, '非标题栏正文绝不误伤隐藏');
-  assert.equal(applyBrand('Google Antigravity', mockParentBody), null, '非标题栏正文绝不误伤隐藏');
-
-  // 2. 测试「反重力」模式：文字替换，document.title 保持原样
-  root.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-CN', brandTitle: 'translated' };
-  assert.equal(formatTitle('app.js - Antigravity'), 'app.js - Antigravity', '不顺带修改 document.title');
-  assert.equal(applyBrand('Antigravity', mockParentTitlebar), '反重力');
-  assert.equal(applyBrand('Google Antigravity', mockParentTitlebar), 'Google 反重力');
-  assert.equal(applyBrand('Antigravity', mockDesktopClientBrand), '反重力', '桌面客户端左上角品牌位必须能被正确翻译为反重力');
-  assert.equal(applyBrand('Antigravity', mockParentBody), null, '非标题栏正文绝不误伤翻译');
-
-  // 3. 测试「保留 Antigravity」模式
-  root.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-CN', brandTitle: 'english' };
-  assert.equal(formatTitle('app.js - Antigravity'), 'app.js - Antigravity');
-  assert.equal(applyBrand('Antigravity', mockParentTitlebar), null, 'english 模式下应返回 null 保持原文本');
-  assert.equal(applyBrand('Antigravity', mockDesktopClientBrand), null, 'english 模式下桌面客户端左上角应返回 null 保持原文本');
-});
-
 test('0.8.3 修复验证 5: 订阅二级菜单英文与繁体无中文残留（正常付费、月付、折合）', async () => {
   const h = createTestHarness();
   const api = h.api;
@@ -544,167 +474,29 @@ test('0.8.3 修复验证 6: 「回答与工具使用规则」主标题、两层�
   h.api.dispose();
 });
 
-test('v0.8.3 i18n-runtime 针对 data-testid="title-menu-bar-item" 识别与三态可逆互斥测试', () => {
-  const rtCode = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
-  const context = {
-    window: {},
-    document: { title: 'Antigravity' },
-    NodeFilter: { SHOW_TEXT: 4 }
-  };
-  context.globalThis = context.window;
-  context.window.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-CN', brandTitle: 'translated' };
-  context.window.__AGY_I18N_DATA__ = { exact: {}, patterns: [] };
-  vm.createContext(context);
-  vm.runInContext(rtCode, context);
+test('v0.8.3 Obsidian Prism 伴侣精简：确认旧版整页汉化与品牌标题三态已彻底删除', () => {
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js')), false, '整页 DOM 汉化运行时应已删除');
+  const modInstaller = require('../src/installer/modular-installer');
+  assert.equal(typeof modInstaller.generateChinesePreloadCode, 'undefined', '旧版 generateChinesePreloadCode 应已移除');
+  assert.equal(typeof modInstaller.generateMeterPreloadCode, 'function', '保留主面板 preload 生成器');
+  const notifI18n = require('../src/runtime/macos-notification-i18n');
+  assert.equal(typeof notifI18n.installNotificationLocalization, 'function', '保留独立 notificationI18n 运行时');
 
-  const applyBrand = context.window.__AGY_APPLY_BRAND_TEXT__;
-  assert.equal(typeof applyBrand, 'function');
-
-  // 1. 真实节点：button[data-testid="title-menu-bar-item"]
-  const brandBtn = {
-    tagName: 'BUTTON',
-    className: 'agy-button agy-button-sm',
-    getAttribute(name) { return name === 'data-testid' ? 'title-menu-bar-item' : null; },
-    closest(selector) { return null; },
-    getBoundingClientRect() { return { top: 3.5, left: 8, width: 90, height: 28 }; }
-  };
-
-  // translated 态：替换为 反重力
-  assert.equal(applyBrand('Antigravity', brandBtn), '反重力');
-
-  // hidden 态：返回空字符串
-  context.window.__AGY_I18N_CONFIG__.brandTitle = 'hidden';
-  assert.equal(applyBrand('Antigravity', brandBtn), '');
-  assert.equal(applyBrand('反重力', brandBtn), '');
-
-  // english 态：恢复为 Antigravity（原文本保持不变返回 null，反重力恢复为 Antigravity）
-  context.window.__AGY_I18N_CONFIG__.brandTitle = 'english';
-  assert.equal(applyBrand('反重力', brandBtn), 'Antigravity');
-  assert.equal(applyBrand('Antigravity', brandBtn), null);
-
-  // 2. 严密排除测试：正文容器（如聊天气泡、Markdown、代码块）即使包含 Antigravity 也绝对不替换
-  const chatNode = {
-    tagName: 'SPAN',
-    className: 'message-content',
-    getAttribute(name) { return null; },
-    closest(selector) {
-      if (selector.includes('message') || selector.includes('chat')) return {};
-      return null;
-    },
-    getBoundingClientRect() { return { top: 200, left: 100, width: 200, height: 30 }; }
-  };
-  assert.equal(applyBrand('Antigravity', chatNode), null);
-});
-
-test('v0.8.3 modular-installer 生成 preload 代码包含同步 IPC 获取与广播监听', () => {
-  const { generateChinesePreloadCode } = require('../src/installer/modular-installer');
-  const code = generateChinesePreloadCode('{}', '/* runtime */');
-  assert.match(code, /context-meter:get-chinese-config-sync/);
-  assert.match(code, /context-meter:brand-title-changed/);
-});
-
-test('v0.8.3 真实客户端左上角品牌节点三态切换与 DOM 即时生效测试', async () => {
   const h = createTestHarness();
-
-  // 1. 模拟真实环境顶栏共存多个相同 data-testid="title-menu-bar-item" 的菜单按钮
-  const hostBrandBtn = h.doc.createElement('button');
-  hostBrandBtn.id = 'host-brand-item';
-  hostBrandBtn.setAttribute('data-testid', 'title-menu-bar-item');
-  hostBrandBtn.className = 'agy-button agy-button-sm';
-  hostBrandBtn.textContent = 'Antigravity';
-  hostBrandBtn.getBoundingClientRect = () => ({ top: 3.5, left: 8, width: 90, height: 28 });
-  h.doc.body.appendChild(hostBrandBtn);
-
-  const hostWorkspaceBtn = h.doc.createElement('button');
-  hostWorkspaceBtn.id = 'host-workspace-item';
-  hostWorkspaceBtn.setAttribute('data-testid', 'title-menu-bar-item');
-  hostWorkspaceBtn.className = 'agy-button agy-button-sm';
-  hostWorkspaceBtn.textContent = '工作区';
-  hostWorkspaceBtn.getBoundingClientRect = () => ({ top: 3.5, left: 105, width: 60, height: 28 });
-  h.doc.body.appendChild(hostWorkspaceBtn);
-
-  const hostViewBtn = h.doc.createElement('button');
-  hostViewBtn.id = 'host-view-item';
-  hostViewBtn.setAttribute('data-testid', 'title-menu-bar-item');
-  hostViewBtn.className = 'agy-button agy-button-sm';
-  hostViewBtn.textContent = '视图';
-  hostViewBtn.getBoundingClientRect = () => ({ top: 3.5, left: 170, width: 50, height: 28 });
-  h.doc.body.appendChild(hostViewBtn);
-
-  const initialDocTitle = h.doc.title;
-
-  let toggledOpts = null;
-  let currentMockBrand = 'english';
-  h.sandbox.window.contextMeterAPI.toggleModule = async (name, enable, opts) => {
-    toggledOpts = opts;
-    currentMockBrand = opts.brandTitle;
-    return { ok: true, data: { modules: { chinese: { enabled: true, language: 'zh-CN', brandTitle: opts.brandTitle } } } };
-  };
-  h.sandbox.window.contextMeterAPI.getModulesStatus = async () => ({
-    ok: true,
-    data: { modules: { chinese: { enabled: true, language: 'zh-CN', brandTitle: currentMockBrand } } }
-  });
-
-  // 2. 点击“隐藏”模式：文字隐藏为空，保留菜单入口可用（不设置 display: none），且打上专属身份标记
-  const btnHidden = h.elements.get('btn-brand-hidden');
-  assert.ok(btnHidden, '应存在隐藏按钮');
-  btnHidden.click();
-  await new Promise(r => setTimeout(r, 20));
-
-  assert.equal(toggledOpts.brandTitle, 'hidden');
-  assert.equal(hostBrandBtn.textContent, '', '隐藏模式文字应清空不显示');
-  assert.equal(hostBrandBtn.style.display, '', '隐藏模式必须保留按钮在 DOM 中，不使用 display: none 避免破坏菜单能力');
-  assert.equal(hostBrandBtn.getAttribute('data-agy-brand-item'), 'true', '隐藏后必须固化专属身份标记，确保后续能定位恢复');
-  assert.equal(hostWorkspaceBtn.textContent, '工作区', '工作区菜单按钮绝不受影响');
-  assert.equal(hostViewBtn.textContent, '视图', '视图菜单按钮绝不受影响');
-  assert.equal(h.doc.title, initialDocTitle, '不顺带修改 document.title');
-
-  // 3. 点击“反重力”模式：凭借专属标记无损恢复并显示为 反重力
-  const btnTranslated = h.elements.get('btn-brand-translated');
-  assert.ok(btnTranslated, '应存在反重力按钮');
-  btnTranslated.click();
-  await new Promise(r => setTimeout(r, 20));
-
-  assert.equal(toggledOpts.brandTitle, 'translated');
-  assert.equal(hostBrandBtn.style.display, '');
-  assert.equal(hostBrandBtn.textContent, '反重力', '应从隐藏状态精准恢复为「反重力」');
-  assert.equal(hostWorkspaceBtn.textContent, '工作区');
-  assert.equal(hostViewBtn.textContent, '视图');
-  assert.equal(h.doc.title, initialDocTitle);
-
-  // 4. 点击“保留”模式：恢复为 Antigravity
-  const btnEnglish = h.elements.get('btn-brand-english');
-  assert.ok(btnEnglish, '应存在保留按钮');
-  btnEnglish.click();
-  await new Promise(r => setTimeout(r, 20));
-
-  assert.equal(toggledOpts.brandTitle, 'english');
-  assert.equal(hostBrandBtn.style.display, '');
-  assert.equal(hostBrandBtn.textContent, 'Antigravity', '应恢复为「Antigravity」');
-  assert.equal(hostWorkspaceBtn.textContent, '工作区');
-  assert.equal(hostViewBtn.textContent, '视图');
-  assert.equal(h.doc.title, initialDocTitle);
-
-  h.api.dispose();
+  try {
+    assert.equal(h.elements.get('btn-brand-hidden'), undefined, '不应再挂载 btn-brand-hidden');
+    assert.equal(h.elements.get('btn-brand-translated'), undefined, '不应再挂载 btn-brand-translated');
+    assert.equal(h.elements.get('btn-brand-english'), undefined, '不应再挂载 btn-brand-english');
+  } finally {
+    h.api.dispose();
+  }
 });
 
 test('设置页动态操作反馈三语支持与面板语言切换即时更新（且不修改宿主语言或品牌）', async () => {
   const h = createTestHarness();
   try {
-
-    const hostBrandBtn = h.doc.createElement('button');
-    hostBrandBtn.id = 'host-brand-i18n-test';
-    hostBrandBtn.setAttribute('data-testid', 'title-menu-bar-item');
-    hostBrandBtn.className = 'agy-button agy-button-sm';
-    hostBrandBtn.textContent = 'Antigravity';
-    hostBrandBtn.getBoundingClientRect = () => ({ top: 4, left: 8, width: 90, height: 28 });
-    h.doc.body.appendChild(hostBrandBtn);
-
-    let toggleCalls = 0;
-    let mockBrand = 'english';
-    let mockChinese = true;
-    let failToggleWith = null;
     let savedPanelLangs = [];
+    const globalResText = h.elements.get('enhance-global-result-text');
 
     h.sandbox.window.contextMeterAPI = {
       ...h.sandbox.window.contextMeterAPI,
@@ -714,18 +506,10 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
       },
       getModulesStatus: async () => ({
         ok: true,
-        data: { modules: { chinese: { enabled: mockChinese, language: mockChinese ? 'zh-CN' : 'en', brandTitle: mockBrand }, proxy: { enabled: false } } },
-        disk: { chinese: true, proxy: true }
+        data: { modules: { notificationI18n: { enabled: true, language: 'zh-CN' }, proxy: { enabled: false } } },
+        disk: { proxy: true }
       }),
-      toggleModule: async (name, enable, opts) => {
-        toggleCalls++;
-        if (failToggleWith) return { ok: false, error: failToggleWith };
-        if (name === 'chinese') {
-          mockChinese = Boolean(enable);
-          if (opts?.brandTitle) mockBrand = opts.brandTitle;
-        }
-        return { ok: true, data: { modules: { chinese: { enabled: mockChinese, brandTitle: mockBrand } } } };
-      },
+      toggleModule: async () => ({ ok: true, data: { modules: { notificationI18n: { enabled: true } } } }),
       getEnhanceStatus: async () => ({ ok: true, data: { supported: true, summary: { promptTier: 4, chineseTitleEnabled: true } } }),
       applyEnhancePatch: async () => ({ ok: true, needsRestart: true }),
       restoreAllEnhance: async () => ({ ok: true, needsRestart: true }),
@@ -737,72 +521,7 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     h.elements.get('btn-ctx-settings').click();
     await new Promise(r => setTimeout(r, 25));
 
-    // 1. 简中下切换品牌为「反重力」并验证单句已应用反馈（无重启生效提示）
-    h.elements.get('btn-brand-translated').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(toggleCalls, 1);
-    assert.equal(mockBrand, 'translated');
-    assert.equal(mockChinese, true);
-
-    const globalResText = h.elements.get('enhance-global-result-text');
-    const brandFeedback = h.elements.get('brand-apply-feedback');
-    assert.equal(globalResText.textContent, '已保存并应用：左上角品牌已更新为「反重力」。');
-    assert.equal(brandFeedback.style.display, 'block');
-    assert.equal(brandFeedback.textContent, '已保存并应用：左上角品牌已更新为「反重力」。');
-    assert.equal(h.elements.get('btn-enhance-restart-host').hidden, true);
-
-    // 2. 保持反馈显示，切换面板语言到 EN：只改界面与反馈语言，不调用 toggleModule，不改宿主/品牌
-    const callsBeforeEn = toggleCalls;
-    h.elements.get('btn-top-lang-en').click();
-    await new Promise(r => setTimeout(r, 25));
-
-    assert.equal(toggleCalls, callsBeforeEn, '选择 EN 绝不能修改宿主语言或品牌设置');
-    assert.equal(mockBrand, 'translated');
-    assert.equal(mockChinese, true);
-    assert.equal(globalResText.textContent, 'Header name updated to "反重力" (applied).');
-    assert.equal(brandFeedback.textContent, 'Header name updated to "反重力" (applied).');
-    assert.doesNotMatch(globalResText.textContent, /Restart|重启|（|）/);
-
-    // 3. 切换到繁中：反馈单语言更新且保留「反重力」设置值
-    h.elements.get('btn-top-lang-zh-TW').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(toggleCalls, callsBeforeEn);
-    assert.equal(globalResText.textContent, '已儲存並套用：左上角品牌已更新為「反重力」。');
-
-    // 4. 在 EN 下测试「Antigravity」与「Hide」热更新结果，及未检测到节点时不假报已应用
-    h.elements.get('btn-top-lang-en').click();
-    await new Promise(r => setTimeout(r, 25));
-    h.elements.get('btn-brand-english').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(globalResText.textContent, 'Header name updated to "Antigravity" (applied).');
-
-    h.elements.get('btn-brand-hidden').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(globalResText.textContent, 'Header name hidden (applied).');
-
-    // 移除品牌节点模拟运行时未找到目标（不假报已应用）
-    hostBrandBtn.setAttribute('data-testid', 'removed');
-    hostBrandBtn.removeAttribute('data-agy-brand-item');
-    hostBrandBtn.classList.remove('agy-button');
-    h.elements.get('btn-brand-translated').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(
-      globalResText.textContent,
-      'Brand setting saved (反重力), but header element was not found in this window (not applied live).'
-    );
-    assert.match(h.elements.get('enhance-global-result').className, /result-error/);
-
-    // 5. 测试失败提示及切语言重译
-    failToggleWith = '写入失败';
-    h.elements.get('btn-apply-brand-title').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(globalResText.textContent, 'Failed to save brand setting: Write failed');
-    h.elements.get('btn-top-lang-zh-CN').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(globalResText.textContent, '保存品牌设置失败：写入失败');
-    failToggleWith = null;
-
-    // 6. 在 EN 下测试提示词应用、LS 重启、推荐确认栏实时切换与部分失败（含中文错误翻译，不残留中文）
+    // 在 EN 下测试提示词应用、LS 重启、推荐确认栏实时切换与部分失败（含中文错误翻译，不残留中文）
     h.elements.get('btn-top-lang-en').click();
     await new Promise(r => setTimeout(r, 25));
     h.elements.get('btn-enhance-apply-prompt').click();
@@ -813,7 +532,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     await new Promise(r => setTimeout(r, 25));
     assert.match(globalResText.textContent, /Language server signaled to reload \(2 process\(es\) cycled\)/);
 
-    // 确认框弹出后切换语言（mock harness 需显式设置默认勾选态）
     h.elements.get('chk-rec-prompt').checked = true;
     h.elements.get('chk-rec-title').checked = true;
     h.elements.get('btn-enhance-preset-apply').click();
@@ -823,7 +541,6 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     await new Promise(r => setTimeout(r, 25));
     assert.match(confirmText.textContent, /即将执行以下已勾选项：/);
 
-    // 恢复默认触发部分失败，随后切换 EN 验证全部条目与分隔符重译
     h.elements.get('btn-enhance-restore-all').click();
     assert.match(confirmText.textContent, /全部恢复官方默认/);
     h.elements.get('btn-top-lang-en').click();
@@ -835,293 +552,43 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     assert.match(globalResText.textContent, /Partial completion\. Succeeded: .*; Failed: .*Original backup not found/);
     assert.doesNotMatch(globalResText.textContent, /[\u4e00-\u9fff]/, 'EN 模式下部分失败结果不得残留中文');
 
+    h.elements.get('btn-top-lang-zh-TW').click();
+    await new Promise(r => setTimeout(r, 25));
     assert.ok(savedPanelLangs.includes('en') && savedPanelLangs.includes('zh-TW'));
   } finally {
     h.api.dispose();
   }
 });
 
-test('品牌热更新清理旧 brandObserver，且切换隐藏与还原时不破坏内部 span 子元素与运行时配置同步', async () => {
-  const observerEvents = [];
-  class MockMutationObserver {
-    constructor(cb) {
-      this.cb = cb;
-      this.connected = false;
-    }
-    observe(target) {
-      this.connected = true;
-      this.target = target;
-      observerEvents.push({ type: 'observe', target });
-    }
-    disconnect() {
-      this.connected = false;
-      observerEvents.push({ type: 'disconnect' });
-    }
-    trigger() {
-      if (this.connected) this.cb([]);
-    }
-  }
-
+test('设置页通知切换开关实时同步模块状态并触发后端写入', async () => {
   const h = createTestHarness();
   try {
-    h.sandbox.MutationObserver = MockMutationObserver;
-    h.sandbox.window.MutationObserver = MockMutationObserver;
-    let mockBrand = 'english';
-    const scanBrandAtCallTime = [];
-    h.sandbox.window.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-CN', brandTitle: 'english' };
-    h.sandbox.window.__AGY_RUN_FULL_SCAN__ = () => {
-      scanBrandAtCallTime.push(h.sandbox.window.__AGY_I18N_CONFIG__.brandTitle);
-    };
-
-    const hostBrandBtn = h.doc.createElement('button');
-    hostBrandBtn.id = 'host-brand-observer-test';
-    hostBrandBtn.className = 'agy-button agy-button-sm';
-    hostBrandBtn.setAttribute('data-testid', 'title-menu-bar-item');
-    hostBrandBtn.getBoundingClientRect = () => ({ top: 4, left: 8, width: 90, height: 28 });
-    const origDocQs = h.doc.querySelector.bind(h.doc);
-    h.doc.querySelector = (sel) => {
-      if (sel.includes('data-agy-brand-item') && hostBrandBtn.getAttribute('data-agy-brand-item') === 'true') {
-        return hostBrandBtn;
-      }
-      return origDocQs(sel);
-    };
-    const innerSpan = h.doc.createElement('span');
-    innerSpan.nodeType = 1;
-    const innerTextNode = { nodeType: 3, nodeValue: 'Antigravity', parentElement: innerSpan, parentNode: innerSpan };
-    Object.defineProperty(innerSpan, 'childNodes', { get: () => [innerTextNode] });
-    Object.defineProperty(innerSpan, 'textContent', {
-      get: () => innerTextNode.nodeValue,
-      set: (v) => { innerTextNode.nodeValue = String(v ?? ''); }
-    });
-    Object.defineProperty(hostBrandBtn, 'textContent', {
-      get: () => (hostBrandBtn.children.includes(innerSpan) ? innerSpan.textContent : ''),
-      set: (v) => { innerTextNode.nodeValue = String(v ?? ''); }
-    });
-    hostBrandBtn.appendChild(innerSpan);
-    h.doc.body.appendChild(hostBrandBtn);
-
+    let toggleCalls = [];
     h.sandbox.window.contextMeterAPI = {
       ...h.sandbox.window.contextMeterAPI,
       getModulesStatus: async () => ({
         ok: true,
-        data: { modules: { chinese: { enabled: true, language: 'zh-CN', brandTitle: mockBrand }, proxy: { enabled: false } } },
-        disk: { chinese: true, proxy: true }
+        data: { modules: { notificationI18n: { enabled: true, language: 'zh-CN' }, proxy: { enabled: false } } },
+        disk: { proxy: true }
       }),
-      toggleModule: async (_name, _enable, opts) => {
-        if (opts?.brandTitle) mockBrand = opts.brandTitle;
-        return { ok: true, data: { modules: { chinese: { enabled: true, brandTitle: mockBrand } } } };
+      toggleModule: async (mod, enable) => {
+        toggleCalls.push({ mod, enable });
+        return { ok: true, data: { modules: { notificationI18n: { enabled: Boolean(enable), language: enable ? 'zh-CN' : 'en' } } } };
       }
     };
-
     h.elements.get('btn-ctx-settings').click();
     await new Promise(r => setTimeout(r, 25));
 
-    // 1. 切换为反重力：内层 <span> 保留，全局 __AGContextMeterBrandObserver 绑定，__AGY_I18N_CONFIG__ 同步
-    h.elements.get('btn-brand-translated').click();
+    const chk = h.elements.get('chk-notif-i18n-enabled');
+    chk.checked = false;
+    chk.trigger('change', { target: chk });
     await new Promise(r => setTimeout(r, 25));
-    assert.equal(innerSpan.parentNode === hostBrandBtn, true, '不得破坏 React 内层 <span> 子节点');
-    assert.equal(innerSpan.textContent, '反重力');
-    assert.equal(h.sandbox.window.__AGY_I18N_CONFIG__.brandTitle, 'translated');
-    assert.equal(scanBrandAtCallTime.at(-1), 'translated');
-    const obsTranslated = h.sandbox.globalThis.__AGContextMeterBrandObserver;
-    assert.ok(obsTranslated && obsTranslated.connected === true);
-
-    // 2. 切换为隐藏：自动先断开上一个观察者再切换文本节点为 ""
-    h.elements.get('btn-brand-hidden').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(innerSpan.parentNode === hostBrandBtn, true);
-    assert.equal(innerSpan.textContent, '');
-    assert.equal(h.sandbox.window.__AGY_I18N_CONFIG__.brandTitle, 'hidden');
-    assert.equal(obsTranslated.connected, false, '切换品牌模式时必须断开上一个 brandObserver');
-    const obsHidden = h.sandbox.globalThis.__AGContextMeterBrandObserver;
-    assert.ok(obsHidden && obsHidden.connected === true && obsHidden !== obsTranslated);
-
-    // 模拟外部误改文字后触发 observer：先断后连且安全还原为 ""，触发多次也不会遗留未保护死循环
-    innerSpan.textContent = 'Antigravity';
-    obsHidden.trigger();
-    assert.equal(innerSpan.textContent, '');
-    assert.equal(obsHidden.connected, true);
-
-    // 触发超过 8 次高频互搏后自动熔断断开
-    for (let i = 0; i < 10; i++) {
-      innerSpan.textContent = 'Antigravity';
-      obsHidden.trigger();
-    }
-    assert.equal(obsHidden.connected, false, '高频冲突互搏时应自动熔断停止监听');
-
-    // 3. 切回 Antigravity：observer 断开且文字恢复
-    h.elements.get('btn-brand-english').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(innerSpan.parentNode === hostBrandBtn, true);
-    assert.equal(innerSpan.textContent, 'Antigravity');
-    assert.equal(h.sandbox.globalThis.__AGContextMeterBrandObserver, null);
-
-    // 4. 再设为 translated 后调用 dispose()，必须彻底断开 brandObserver
-    h.elements.get('btn-brand-translated').click();
-    await new Promise(r => setTimeout(r, 25));
-    const activeBeforeDispose = h.sandbox.globalThis.__AGContextMeterBrandObserver;
-    assert.ok(activeBeforeDispose && activeBeforeDispose.connected === true);
-    h.api.dispose();
-    assert.equal(activeBeforeDispose.connected, false, 'dispose() 必须断开残留的 brandObserver');
-    assert.equal(h.sandbox.globalThis.__AGContextMeterBrandObserver, null);
+    assert.equal(toggleCalls.length, 1);
+    assert.equal(toggleCalls[0].mod, 'notificationI18n');
+    assert.equal(toggleCalls[0].enable, false);
+    assert.equal(h.elements.get('notif-i18n-badge').className, 'key-pill pill-muted');
   } finally {
     try { h.api.dispose(); } catch { }
-  }
-});
-
-test('设置页后端错误与动态反馈在 EN / zh-TW / zh-CN 下严格单语显示且切换语言即时更新', async () => {
-  const h = createTestHarness();
-  try {
-    const asarErr = '当前客户端磁盘 ASAR 未注入汉化组件（或组件不完整）。由于客户端正在运行受系统文件保护，请完全退出 Antigravity 客户端后，在安装包目录运行 install.bat 完成注入。';
-    let mockNextError = asarErr;
-    h.sandbox.window.contextMeterAPI = {
-      ...h.sandbox.window.contextMeterAPI,
-      getModulesStatus: async () => ({
-        ok: true,
-        data: { modules: { chinese: { enabled: true, language: 'zh-CN', brandTitle: 'translated' }, proxy: { enabled: false } } },
-        disk: { chinese: true, chineseReady: true, proxy: true, proxyReady: true }
-      }),
-      toggleModule: async () => ({
-        ok: false,
-        status: 'install_failed',
-        error: mockNextError
-      })
-    };
-
-    // 切换面板语言为 EN 并打开设置页
-    h.elements.get('btn-top-lang-en').click();
-    h.elements.get('btn-ctx-settings').click();
-    await new Promise(r => setTimeout(r, 25));
-
-    // 触发品牌切换失败反馈
-    h.elements.get('btn-brand-english').click();
-    await new Promise(r => setTimeout(r, 25));
-
-    const brandFb = h.elements.get('brand-apply-feedback');
-    const globalFbText = h.elements.get('enhance-global-result-text');
-    assert.match(brandFb.textContent, /^Failed to save brand setting: Localization module is missing/);
-    assert.equal(/[\u4e00-\u9fa5]/.test(brandFb.textContent), false, 'EN 反馈不得残留任何中文字符');
-    assert.equal(globalFbText.textContent, brandFb.textContent);
-
-    // 不重新触发请求，直接切换面板语言 zh-TW -> zh-CN -> en，已显示反馈立即重译
-    h.elements.get('btn-top-lang-zh-TW').click();
-    await new Promise(r => setTimeout(r, 10));
-    assert.match(brandFb.textContent, /^儲存品牌設定失敗：目前用戶端磁碟 ASAR 尚未注入漢化元件/);
-
-    h.elements.get('btn-top-lang-zh-CN').click();
-    await new Promise(r => setTimeout(r, 10));
-    assert.match(brandFb.textContent, /^保存品牌设置失败：当前客户端磁盘 ASAR 未注入汉化组件/);
-
-    // 再切回 EN，验证未收录未知中文报错也不发生英文主句+中文后缀混拼
-    mockNextError = '尚未记录的新增后端错误说明';
-    h.elements.get('btn-top-lang-en').click();
-    h.elements.get('btn-brand-hidden').click();
-    await new Promise(r => setTimeout(r, 25));
-    assert.equal(/[\u4e00-\u9fa5]/.test(brandFb.textContent), false, 'EN 下未知中文错误不得直接拼接原文');
-    assert.match(brandFb.textContent, /^Failed to save brand setting: Backend operation failed/);
-  } finally {
-    try { h.api.dispose(); } catch { }
-  }
-});
-
-test('PR #11/#12 沙箱 preload 汉化门禁必须 fail-closed，且同步 IPC 须校验本地主窗口来源', () => {
-  const vm = require('vm');
-  const { generateChinesePreloadCode } = require('../src/installer/modular-installer');
-  const { registerMeterIpcHandlers } = require('../src/installer/meter-main');
-
-  const markerRuntime = 'window.__AGY_I18N_BOOTED__ = true;';
-  const code = generateChinesePreloadCode('{"exact":{"Save":"保存"}}', markerRuntime);
-  assert.ok(code.includes('chinese.enabled === false'), '仍需保留旧门禁关键字以通过静态检测');
-  assert.ok(code.includes('modules.json'), '仍需保留 modules.json 关键字以通过静态检测');
-
-  const runSandboxPreload = (electronMock) => {
-    const sandbox = {
-      window: {},
-      globalThis: {},
-      console: { warn: () => { } },
-      process: { platform: 'win32', env: {} },
-      electron_1: electronMock,
-      require: () => { throw new Error('sandbox: fs disabled'); }
-    };
-    sandbox.globalThis = sandbox.window;
-    vm.runInNewContext(code, sandbox);
-    return sandbox.window;
-  };
-
-  // 1. 沙箱无 fs 且无 IPC（或 resolved=false）时：默认 fail-closed，绝不强制启动汉化
-  const winNoIpc = runSandboxPreload(undefined);
-  assert.equal(winNoIpc.__AGY_I18N_BOOTED__, undefined);
-
-  const winUnresolved = runSandboxPreload({
-    ipcRenderer: { sendSync: () => ({ enabled: false, language: 'en', brandTitle: 'english', resolved: false }), on: () => { } }
-  });
-  assert.equal(winUnresolved.__AGY_I18N_BOOTED__, undefined);
-
-  // 2. 明确关闭（enabled=false 且 brandTitle=english）时：不启动汉化
-  const winDisabled = runSandboxPreload({
-    ipcRenderer: { sendSync: () => ({ enabled: false, language: 'en', brandTitle: 'english', resolved: true }), on: () => { } }
-  });
-  assert.equal(winDisabled.__AGY_I18N_BOOTED__, undefined);
-
-  // 3. IPC 返回已开启时：沙箱环境下允许启动，并绑定品牌切换监听
-  const winEnabled = runSandboxPreload({
-    ipcRenderer: { sendSync: () => ({ enabled: true, language: 'zh-CN', brandTitle: 'english', resolved: true }), on: () => { } }
-  });
-  assert.equal(winEnabled.__AGY_I18N_BOOTED__, true);
-  assert.equal(winEnabled.__AGY_I18N_CONFIG__.language, 'zh-CN');
-
-  // 4. meter-main.js 中的同步配置通道必须拒绝非本地主窗口请求
-  const syncHandlers = {};
-  const mockIpcMain = {
-    handle: () => { },
-    on: (ch, fn) => { syncHandlers[ch] = fn; }
-  };
-  registerMeterIpcHandlers(mockIpcMain, {});
-  const syncHandler = syncHandlers['context-meter:get-chinese-config-sync'];
-  assert.equal(typeof syncHandler, 'function');
-
-  const remoteEvent = {
-    senderFrame: { url: 'https://evil.example.com/chat.html' },
-    sender: { mainFrame: { url: 'https://evil.example.com/chat.html' } },
-    returnValue: null
-  };
-  syncHandler(remoteEvent);
-  assert.equal(remoteEvent.returnValue.enabled, false);
-  assert.equal(remoteEvent.returnValue.resolved, false);
-});
-
-test('PR #11/#12 禁用汉化但开启品牌翻译时，translateElement 不翻译属性和复合文本', () => {
-  const vm = require('vm');
-  const runtimeSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'i18n', 'i18n-runtime.js'), 'utf8');
-  const sandbox = {
-    window: {
-      __AGY_I18N_CONFIG__: { enabled: false, language: 'en', brandTitle: 'translated' },
-      __AGY_I18N_DATA__: { exact: { Save: '保存', Settings: '设置', 'Save draft': '保存草稿' } }
-    },
-    globalThis: null,
-    console: { warn: () => { }, error: () => { } },
-    setTimeout,
-    clearTimeout
-  };
-  sandbox.globalThis = sandbox.window;
-  vm.runInNewContext(runtimeSrc, sandbox);
-  const scanEl = sandbox.window.__AGY_TRANSLATE_ELEMENT__;
-  if (typeof scanEl === 'function') {
-    const attrs = { placeholder: 'Save', title: 'Settings' };
-    const textChild = { nodeType: 3, nodeValue: 'Save', parentNode: null };
-    const fakeEl = {
-      nodeType: 1,
-      tagName: 'DIV',
-      getAttribute: (k) => attrs[k] || null,
-      hasAttribute: (k) => Object.prototype.hasOwnProperty.call(attrs, k),
-      setAttribute: (k, v) => { attrs[k] = v; },
-      firstChild: textChild,
-      closest: () => null
-    };
-    textChild.parentNode = fakeEl;
-    scanEl(fakeEl, 1);
-    assert.equal(attrs.placeholder, 'Save');
-    assert.equal(textChild.nodeValue, 'Save');
   }
 });
 
@@ -1324,7 +791,7 @@ test('免 TUN 前端生命周期：输入保留不冲掉、区分待重启/运�
     urlInput.trigger('input');
 
     // 未保存前后台刷新不得覆盖用户输入，且保存配置按钮自动显示
-    h.elements.get('btn-toggle-chinese').click();
+    h.elements.get('btn-rehydrate-refresh').click();
     await new Promise(r => setTimeout(r, 25));
     assert.equal(urlInput.value, 'http://127.0.0.1:17890');
     assert.equal(h.elements.get('btn-save-proxy-config').hidden, false);
@@ -1762,112 +1229,27 @@ test('SPA history.pushState 切换路由在微任务内立即清除旧会话显�
   }
 });
 
-test('ELV-47 & ELV-60: 禁用汉化但开品牌不误报重启恢复英文；组件不完整识别与切换重启引导；字典含};不误判缺失', async () => {
+test('ELV-47 & ELV-60: macos-notification-i18n 严格独立隔离（不写 __AGY_I18N_*）且安全解析损坏配置', async () => {
   const vm = require('vm');
   const os = require('os');
   const fs = require('fs');
   const path = require('path');
-  const { generateChinesePreloadCode } = require('../src/installer/modular-installer');
-  const { inspectDiskModules, invalidateDiskModulesCache } = require('../src/runtime/modules-config');
-  const { builtinAsar } = require('../src/installer/asar-engine');
+  const { loadModulesConfig } = require('../src/runtime/modules-config');
 
-  // 1. 仅开启品牌翻译、汉化关闭时，window.__AGY_I18N_DATA__ 虽因品牌监听器而加载，但面板绝不能误报「需重启恢复英文」
-  const h = createTestHarness({
-    setupSandbox(sb) {
-      sb.window.__AGY_I18N_CONFIG__ = { enabled: false, language: 'en', brandTitle: 'translated' };
-      sb.window.__AGY_I18N_DATA__ = { exact: { Settings: '设置' } };
-      sb.window.__AGY_TRANSLATE_EL__ = () => { };
-    }
-  });
-  try {
-    h.sandbox.window.contextMeterAPI.getModulesStatus = async () => ({
-      ok: true,
-      data: {
-        modules: {
-          chinese: { enabled: false, language: 'en', brandTitle: 'translated' },
-          proxy: { enabled: false, proxyUrl: 'http://127.0.0.1:7897', bypassList: 'localhost' }
-        }
-      },
-      disk: { chinese: true, chineseReady: true, proxy: true, proxyReady: true },
-      runtime: { proxyActive: false, proxyNeedsRestart: false }
-    });
-    h.sandbox.window.contextMeterAPI.toggleModule = async (name, enable, opts) => ({
-      ok: true,
-      status: 'config_toggled',
-      data: {
-        modules: {
-          chinese: { enabled: Boolean(enable), language: enable ? 'zh-CN' : 'en', brandTitle: opts?.brandTitle || 'translated' },
-          proxy: { enabled: false }
-        }
-      },
-      disk: { chinese: true, chineseReady: true, proxy: true, proxyReady: true },
-      runtime: { proxyActive: false, proxyNeedsRestart: false },
-      restartRequired: true
-    });
-
-    h.elements.get('btn-toggle-chinese-module').click();
-    await new Promise(r => setTimeout(r, 35));
-    assert.equal(h.elements.get('enhance-global-result').style.display, 'block', '切换汉化后应展示明确成功提示');
-    assert.equal(h.elements.get('btn-enhance-restart-host').hidden, false, '支持重启宿主时应立即显示重启客户端按钮');
-  } finally {
-    h.api.dispose();
-  }
-
-  // 验证初始化时关闭汉化+开启品牌翻译展示「已关闭 (官方英文)」而非「需重启恢复英文」
-  const h2 = createTestHarness({
-    setupSandbox(sb) {
-      sb.localStorage.setItem('ag_panel_language', 'zh-CN');
-      sb.window.__AGY_I18N_CONFIG__ = { enabled: false, language: 'en', brandTitle: 'hidden' };
-      sb.window.__AGY_I18N_DATA__ = { exact: { Settings: '设置' } };
-      sb.window.__AGY_TRANSLATE_EL__ = () => { };
-      sb.window.contextMeterAPI.getModulesStatus = async () => ({
-        ok: true,
-        data: {
-          modules: {
-            chinese: { enabled: false, language: 'en', brandTitle: 'hidden' },
-            proxy: { enabled: false, proxyUrl: 'http://127.0.0.1:7897', bypassList: 'localhost' }
-          }
-        },
-        disk: { chinese: true, chineseReady: true, proxy: true, proxyReady: true },
-        runtime: { proxyActive: false, proxyNeedsRestart: false }
-      });
-    }
-  });
-  try {
-    await new Promise(r => setTimeout(r, 560));
-    assert.equal(h2.elements.get('chinese-badge').textContent, '⚪ 已关闭 (官方英文)');
-  } finally {
-    h2.api.dispose();
-  }
-
-  // 2. 隔离 AG_METER_STATE_DIR 下，preload 读取对应状态目录；损坏 JSON 时 fail-closed
   const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ch-state-'));
   try {
     fs.writeFileSync(path.join(tmpState, 'modules.json'), '{ broken json', 'utf8');
-    const preloadCode = generateChinesePreloadCode('{"exact":{"Save":"保存","x":"foo};bar"}}', 'window.__AGY_BOOTED_TEST__ = true;');
-    const sbBroken = {
-      window: {},
-      globalThis: null,
-      console: { warn: () => { } },
-      process: { platform: 'win32', env: { AG_METER_STATE_DIR: tmpState, LOCALAPPDATA: tmpState } },
-      require: (m) => require(m)
-    };
-    sbBroken.globalThis = sbBroken.window;
-    vm.runInNewContext(preloadCode, sbBroken);
-    assert.equal(sbBroken.window.__AGY_BOOTED_TEST__, undefined, 'modules.json 损坏时 preload 必须 fail-closed');
+    const loaded = loadModulesConfig({ stateDir: tmpState });
+    assert.equal(loaded.__configCorrupted, true, 'modules.json 损坏时必须标记 __configCorrupted');
 
-    // 3. 字典内含 "};" 时 inspectDiskModules 不得被截断误判为缺失资源
-    const tmpRoot = path.join(tmpState, 'asar-root');
-    const distDir = path.join(tmpRoot, 'dist');
-    fs.mkdirSync(distDir, { recursive: true });
-    const bigDict = JSON.stringify({ exact: { a: 'foo};bar', pad: 'x'.repeat(700) } });
-    fs.writeFileSync(path.join(distDir, 'preload.js'), generateChinesePreloadCode(bigDict, 'function createI18nEngine(){}'), 'utf8');
-    fs.writeFileSync(path.join(distDir, 'utils.js'), '"use strict";', 'utf8');
-    const asarOut = path.join(tmpState, 'test-semi.asar');
-    await builtinAsar.createPackageWithOptions(tmpRoot, asarOut, {});
-    invalidateDiskModulesCache(asarOut);
-    const diskRes = inspectDiskModules(asarOut, { useCache: false });
-    assert.equal(diskRes.chineseReady, true, '字典中包含 "};" 时仍应判定 chineseReady=true');
+    const notifCode = fs.readFileSync(path.join(__dirname, '..', 'src', 'runtime', 'macos-notification-i18n.js'), 'utf8');
+    const sb = { window: {}, globalThis: null, setTimeout, clearTimeout };
+    sb.window = sb;
+    sb.globalThis = sb;
+    vm.runInNewContext(notifCode, sb);
+    assert.equal('__AGY_I18N_INITIALIZED__' in sb, false, '绝不写入 Obsidian Prism 检测的宿主全局标');
+    assert.equal('__AGY_I18N_CONFIG__' in sb, false);
+    assert.equal('__AGY_I18N_DATA__' in sb, false);
   } finally {
     fs.rmSync(tmpState, { recursive: true, force: true });
   }
@@ -2033,14 +1415,11 @@ test('ELV-44 & ELV-62: bootProxySnapshot 严禁未注入即虚报 active，部�
     assert.equal(statusRes.runtime.proxyNeedsRestart, true);
     assert.equal(statusRes.disk.proxy, true);
     assert.equal(statusRes.disk.proxyReady, false);
-    assert.equal(statusRes.disk.chinese, true);
-    assert.equal(statusRes.disk.chineseReady, false);
 
-    const togglePartialRes = await handlers['context-meter:toggle-module'](ev, 'chinese', true);
+    const togglePartialRes = await handlers['context-meter:toggle-module'](ev, 'proxy', true);
     assert.equal(togglePartialRes.ok, false);
     assert.equal(togglePartialRes.status, 'install_failed');
-    assert.match(togglePartialRes.error, /^当前客户端磁盘 ASAR 未注入汉化组件（或组件不完整）。/);
-    assert.match(togglePartialRes.error, /系统托盘/);
+    assert.match(togglePartialRes.error, /未注入/);
   } finally {
     if (prevStateDir === undefined) delete process.env.AG_METER_STATE_DIR; else process.env.AG_METER_STATE_DIR = prevStateDir;
     if (prevAsarPath === undefined) delete process.env.AG_ASAR_PATH; else process.env.AG_ASAR_PATH = prevAsarPath;
@@ -2048,71 +1427,6 @@ test('ELV-44 & ELV-62: bootProxySnapshot 严禁未注入即虚报 active，部�
     if (prevHttps === undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY = prevHttps;
     delete require.cache[require.resolve('../src/installer/meter-main')];
     fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-});
-
-test('ELV-47 & ELV-60: Electron 沙箱隔离且侧边栏含中文项目名时，不误判英文宿主为已汉化，切换汉化准确提示待重启', async () => {
-  // 模拟 Electron contextIsolation 隔离场景：Main World 读不到 __AGY_I18N_CONFIG__，但主进程返回 runtime.chineseActive=false
-  let mockChineseEnabled = false;
-  const h = createTestHarness({
-    setupSandbox(sb) {
-      sb.localStorage.setItem('ag_panel_language', 'zh-CN');
-      // 模拟侧边栏用户自定义中文项目名（包含“项目”“设置”字样）但宿主本身是英文
-      const origQsa = sb.document.querySelectorAll.bind(sb.document);
-      sb.document.querySelectorAll = (sel) => {
-        if (sel.includes('new-conversation-button')) return [{ textContent: 'New Conversation' }];
-        if (sel.includes('settings-button')) return [{ textContent: 'Settings' }];
-        return origQsa(sel);
-      };
-      sb.window.contextMeterAPI.getModulesStatus = async () => ({
-        ok: true,
-        data: {
-          modules: {
-            chinese: { enabled: mockChineseEnabled, language: mockChineseEnabled ? 'zh-CN' : 'en', brandTitle: 'hidden' },
-            proxy: { enabled: false, proxyUrl: 'http://127.0.0.1:7897', bypassList: 'localhost' }
-          }
-        },
-        disk: { chinese: true, chineseReady: true, proxy: true, proxyReady: true },
-        runtime: {
-          proxyActive: false,
-          proxyNeedsRestart: false,
-          chineseActive: false,
-          chineseNeedsRestart: mockChineseEnabled
-        }
-      });
-      sb.window.contextMeterAPI.toggleModule = async (_name, enable) => {
-        mockChineseEnabled = Boolean(enable);
-        return {
-          ok: true,
-          status: 'config_toggled',
-          data: {
-            modules: {
-              chinese: { enabled: mockChineseEnabled, language: mockChineseEnabled ? 'zh-CN' : 'en', brandTitle: 'hidden' },
-              proxy: { enabled: false }
-            }
-          },
-          disk: { chinese: true, chineseReady: true, proxy: true, proxyReady: true },
-          runtime: {
-            proxyActive: false,
-            proxyNeedsRestart: false,
-            chineseActive: false,
-            chineseNeedsRestart: mockChineseEnabled
-          },
-          restartRequired: true
-        };
-      };
-    }
-  });
-  try {
-    await new Promise(r => setTimeout(r, 560));
-    assert.equal(h.elements.get('chinese-badge').textContent, '⚪ 已关闭 (官方英文)', '英文宿主不能受隔离上下文影响误报待重启恢复英文');
-
-    // 在英文宿主中开启简体中文，重启前必须提示待重启，不能提前误报已翻译生效
-    h.elements.get('btn-toggle-chinese-module').click();
-    await new Promise(r => setTimeout(r, 50));
-    assert.equal(h.elements.get('chinese-badge').textContent, '⏳ 待重启客户端生效');
-  } finally {
-    h.api.dispose();
   }
 });
 
@@ -2198,11 +1512,9 @@ test('PR #47 / Issue #46: 推荐配置复选框按磁盘真实开关同步、仅
     // 1. 磁盘上仅 promptTier=4 与 configuredMode='dynamic' 为开启，复选框必须按磁盘真实同步
     const chkPrompt = h.elements.get('chk-rec-prompt');
     const chkTitle = h.elements.get('chk-rec-title');
-    const chkLang = h.elements.get('chk-rec-lang');
     const chkCtx = h.elements.get('chk-rec-ctx');
     assert.equal(chkPrompt.checked, true);
     assert.equal(chkTitle.checked, false);
-    assert.equal(chkLang.checked, false);
     assert.equal(chkCtx.checked, true);
 
     // 2. 用户未做任何改动直接点应用：差异为空，确认前绝不写入
@@ -2236,91 +1548,4 @@ test('PR #47 / Issue #46: 推荐配置复选框按磁盘真实开关同步、仅
   } finally {
     h.api.dispose();
   }
-});
-
-test('Issue #58: 汉化隔离聊天正文与 Markdown 输出（杜绝 Plane Trajectory 正在规划串字），且两份 i18n-runtime 字节一致', () => {
-  const fsSync = require('fs');
-  const pathMod = require('path');
-  const vmMod = require('vm');
-  const rootRuntime = fsSync.readFileSync(pathMod.join(__dirname, '..', 'i18n', 'i18n-runtime.js'), 'utf8');
-  const srcRuntime = fsSync.readFileSync(pathMod.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
-  assert.equal(rootRuntime, srcRuntime, 'i18n/i18n-runtime.js 与 src/i18n/i18n-runtime.js 必须保持字节完全一致');
-
-  const makeDomNode = (nodeType, tagName, props = {}) => {
-    const node = {
-      nodeType,
-      tagName,
-      children: [],
-      childNodes: [],
-      firstChild: null,
-      lastChild: null,
-      nextSibling: null,
-      previousSibling: null,
-      parentElement: null,
-      parentNode: null,
-      nodeValue: props.nodeValue || '',
-      className: props.className || '',
-      attrs: new Map(Object.entries(props.attrs || {})),
-      getAttribute(k) { return this.attrs.get(k) ?? null; },
-      hasAttribute(k) { return this.attrs.has(k); },
-      setAttribute(k, v) { this.attrs.set(k, String(v)); },
-      closest(sel) {
-        let cur = this;
-        const clsList = String(sel || '').split(',').map(s => s.trim()).filter(Boolean);
-        while (cur && cur.nodeType === 1) {
-          for (const rule of clsList) {
-            if (rule === '.markdown-body' && String(cur.className).includes('markdown-body')) return cur;
-            if (rule === '[data-testid*="assistant-message"]' && String(cur.getAttribute('data-testid') || '').includes('assistant-message')) return cur;
-          }
-          cur = cur.parentElement;
-        }
-        return null;
-      },
-      appendChild(c) {
-        c.parentNode = this;
-        this.childNodes.push(c);
-        if (c.nodeType === 1) this.children.push(c);
-        c.parentElement = this;
-        c.previousSibling = this.lastChild;
-        if (this.lastChild) this.lastChild.nextSibling = c;
-        else this.firstChild = c;
-        this.lastChild = c;
-        return c;
-      }
-    };
-    return node;
-  };
-
-  const docRoot = makeDomNode(1, 'DIV', { className: 'workbench' });
-  const mdBlock = makeDomNode(1, 'DIV', { className: 'markdown-body' });
-  const spanInMd = makeDomNode(1, 'SPAN');
-  const planningInMdText = makeDomNode(3, null, { nodeValue: 'Planning' });
-  spanInMd.appendChild(planningInMdText);
-  mdBlock.appendChild(makeDomNode(3, null, { nodeValue: 'Plane Trajectory ' }));
-  mdBlock.appendChild(spanInMd);
-  mdBlock.appendChild(makeDomNode(3, null, { nodeValue: ' (Table 3)' }));
-
-  const uiBtn = makeDomNode(1, 'BUTTON', { className: 'action-btn' });
-  const uiPlanningText = makeDomNode(3, null, { nodeValue: 'Planning' });
-  uiBtn.appendChild(uiPlanningText);
-
-  docRoot.appendChild(mdBlock);
-  docRoot.appendChild(uiBtn);
-
-  const sandbox = {
-    window: {
-      __AGY_I18N_DATA__: { exact: { Planning: '正在规划', Save: '保存' }, patterns: [] },
-      __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: 'english' }
-    },
-    document: { documentElement: docRoot, body: docRoot, readyState: 'complete' },
-    setTimeout: () => 1,
-    clearTimeout() { },
-    setInterval: () => 1
-  };
-  sandbox.window.document = sandbox.document;
-  vmMod.runInNewContext(rootRuntime, sandbox);
-  sandbox.window.__AGY_RUN_FULL_SCAN__();
-
-  assert.equal(planningInMdText.nodeValue, 'Planning', 'Markdown/消息正文中英文词绝不得被替换为中文');
-  assert.equal(uiPlanningText.nodeValue, '正在规划', '正常 UI 控件词条必须照常汉化');
 });

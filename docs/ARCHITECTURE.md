@@ -28,7 +28,8 @@
 │   │   ├── local-api.js          # 宿主 CSRF/端口发现与纯 Node RFC6455 CDP 客户端
 │   │   ├── autostart.js          # 跨平台开机自启（LaunchAgent / 注册表）
 │   │   ├── host-recovery.js      # 宿主更新覆盖探测与无损恢复状态机
-│   │   └── modules-config.js     # 模块开关配置（modules.json）、文件锁与 BuildId 校验
+│   │   ├── modules-config.js     # 模块开关配置（modules.json）、文件锁与 BuildId 校验
+│   │   └── macos-notification-i18n.js # 独立 macOS 系统通知汉化运行时（零 DOM 扫描）
 │   ├── core/                     # 数据采集、计价配额、账号池与在线更新引擎
 │   │   ├── meter-core.js         # 纯函数内核：Token/费用/速度/趋势图计算与协议解析
 │   │   ├── meter-collector.js    # 会话扫描、账本入账、配额采集与历史 Worker 调度
@@ -38,7 +39,6 @@
 │   │   ├── meter-storage.js      # 原子 JSON 读写与跨进程文件锁
 │   │   ├── meter-proxy.js        # 代理 URL 解析、HTTP CONNECT / SOCKS5 隧道与环境变量构建
 │   │   ├── meter-accounts.js     # 多账号 OAuth 凭证管理、分账本隔离与自动切号策略
-│   │   ├── meter-next-prompt.js  # 下一句输入预测建议生成
 │   │   └── global-rules.js       # macOS 免改盘三档全局规则引擎（~/.gemini/config/rules/ 托管）
 │   ├── installer/                # ASAR 注入/还原、原生二进制增强与 Hook 管理
 │   │   ├── install.js            # ASAR 安装器与 CDP 热注入（tryHotInjectDetailed）
@@ -55,11 +55,9 @@
 │   │   ├── host-settings.js      # Antigravity 原生设置侧栏融合控制器
 │   │   ├── context-settings-ui.js# 原生风格设置页 Shadow DOM 组件
 │   │   └── ...                   # colors / dropdown / heatmap / dashboard-grid / i18n 等组件
-│   └── i18n/                     # 简体中文界面词典与运行时镜像
-├── tests/                        # 全部自动化测试套件（42 个 Node 测试 + Python 扫描单测）
+├── tests/                        # 全部自动化测试套件（Node 测试 + Python 扫描单测）
 ├── scripts/                      # 构建、清单校验、发布打包与 CI 辅助脚本
 ├── macos-setup/                  # macOS 免改盘启动器安装/卸载脚本与防幻觉规则模板
-├── i18n/                         # 随包分发的简体中文词典与运行时
 ├── rehydrate/                    # 上下文压缩恢复 Python Hook 脚本
 └── unlock/                       # 上下文解锁辅助说明与离线工具
 ```
@@ -89,6 +87,6 @@ src/cli/cli.js (watch --relaunch) ──▶ src/cli/watch-lock.js (锁/BuildId/S
    ├─ 3. 启动 src/runtime/live-host.js 本地 HTTP+Token 桥接服务（替代 Electron IPC）
    └─ 4. 通过 src/runtime/local-api.js CDP WebSocket 向窗口热注入：
          ├─ window.__AGContextMeterLive (port + token + origins)
-         ├─ src/core/meter-core.js + meter-renderer.js (看板 + 原生设置页融合)
-         └─ i18n/zh-CN.json + i18n/i18n-runtime.js (可选简体中文界面汉化)
+         ├─ src/core/meter-core.js + meter-renderer.js (看板 + 极简顶栏 + 回复尾部角标 + 原生设置页融合)
+         └─ src/runtime/macos-notification-i18n.js (可选系统通知汉化，不占用整页汉化位，与 Obsidian Prism 共存)
 ```

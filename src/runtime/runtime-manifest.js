@@ -13,7 +13,6 @@ const CORE_MODULES = [
   'src/core/meter-storage.js',
   'src/core/meter-proxy.js',
   'src/core/meter-accounts.js',
-  'src/core/meter-next-prompt.js',
   'src/core/global-rules.js'
 ];
 
@@ -23,7 +22,8 @@ const RUNTIME_MODULES = [
   'src/runtime/local-api.js',
   'src/runtime/autostart.js',
   'src/runtime/host-recovery.js',
-  'src/runtime/modules-config.js'
+  'src/runtime/modules-config.js',
+  'src/runtime/macos-notification-i18n.js'
 ];
 
 const CLI_MODULES = [
@@ -70,9 +70,7 @@ const LIVE_RUNTIME_FILES = [
   ...CLI_MODULES.filter((f) => f !== 'src/cli/runtime-check.js'),
   ...INSTALLER_MODULES,
   ...ROOT_RUNTIME_ASSETS,
-  'rehydrate/rehydrate_after_compact.py',
-  'i18n/zh-CN.json',
-  'i18n/i18n-runtime.js'
+  'rehydrate/rehydrate_after_compact.py'
 ];
 
 const WATCH_BUNDLE_FILES = [
@@ -105,6 +103,7 @@ const HOST_CORE_BUILD_FILES = [
   'src/core/global-rules.js',
   'src/installer/macos-binary-utils.js',
   'src/runtime/modules-config.js',
+  'src/runtime/macos-notification-i18n.js',
   'src/installer/asar-engine.js',
   'package.json'
 ];
@@ -117,8 +116,6 @@ const RELEASE_COMMON_FILES = [
   ...CORE_MODULES,
   ...INSTALLER_MODULES,
   ...ROOT_RUNTIME_ASSETS,
-  'i18n/zh-CN.json',
-  'i18n/i18n-runtime.js',
   'rehydrate/README.md',
   'rehydrate/rehydrate_after_compact.py',
   'unlock/README.md',
@@ -147,8 +144,7 @@ const MANDATORY_RUNTIME_MODULES = [
   'meter-renderer.js',
   'src/core/meter-core.js',
   'src/core/meter-collector.js',
-  'src/core/meter-storage.js',
-  'src/core/meter-next-prompt.js'
+  'src/core/meter-storage.js'
 ];
 
 const LEGACY_FLAT_DIST_FILES = [
@@ -173,7 +169,6 @@ const LEGACY_FLAT_DIST_FILES = [
   'meter-enhance.js',
   'meter-rehydrate.js',
   'meter-accounts.js',
-  'meter-next-prompt.js',
   'macos-binary-utils.js',
   'local-api.js',
   'attachment_scan.py',

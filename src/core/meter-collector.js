@@ -4214,7 +4214,7 @@ function getPluginSettings(options = {}) {
   const validPanelDockModes = new Set(['popover', 'aux', 'page']);
   const validQuotaWindowModes = new Set(['auto', '5h', 'weekly', 'both']);
   const validPanelLanguages = new Set(['zh-CN', 'zh-TW', 'en']);
-  const validQuickMenuStyles = new Set(['floating', 'topbar', 'bottombar', 'classic']);
+  const validQuickMenuStyles = new Set(['floating', 'topbar', 'classic']);
   const defaultViewPrefs = sanitizeDefaultViewPrefs(uiPrefs.defaultViewPrefs, uiPrefs.savedHeatView);
   const hasExplicitPanelLanguage = typeof uiPrefs.panelLanguage === 'string' && validPanelLanguages.has(uiPrefs.panelLanguage);
   const savedOrbPos = (uiPrefs.radialOrbPos && typeof uiPrefs.radialOrbPos === 'object'
@@ -4223,14 +4223,15 @@ function getPluginSettings(options = {}) {
     : null;
   const sessionCockpitLayout = sanitizeSessionCockpitLayout(uiPrefs.sessionCockpitLayout) || null;
 
-  // 正交双字段及无损旧字段映射
+  // 正交双字段及无损旧字段映射（伴侣模式默认极简圆环 compact）
   const resolvedTopbarMode = (() => {
     if (typeof uiPrefs.topbarMode === 'string' && validTopbarModes.has(uiPrefs.topbarMode)) {
       return uiPrefs.topbarMode;
     }
     if (uiPrefs.hideTopbar === true || uiPrefs.dockPosition === 'hide') return 'hidden';
+    if (uiPrefs.dockPosition === 'flow') return 'full';
     if (uiPrefs.dockPosition === 'compact' || uiPrefs.dockPosition === 'fixed') return 'compact';
-    return 'full';
+    return 'compact';
   })();
   const resolvedPanelDockMode = (() => {
     if (typeof uiPrefs.panelDockMode === 'string' && validPanelDockModes.has(uiPrefs.panelDockMode)) {
@@ -4245,9 +4246,6 @@ function getPluginSettings(options = {}) {
   const resolvedRadialTopbarEnabled = typeof uiPrefs.radialTopbarEnabled === 'boolean'
     ? uiPrefs.radialTopbarEnabled
     : legacyQuickMenuStyle === 'topbar';
-  const resolvedRadialBottombarEnabled = typeof uiPrefs.radialBottombarEnabled === 'boolean'
-    ? uiPrefs.radialBottombarEnabled
-    : legacyQuickMenuStyle === 'bottombar';
   const resolvedRadialOrbEnabled = (() => {
     if (typeof uiPrefs.radialOrbEnabled === 'boolean') return uiPrefs.radialOrbEnabled;
     if (typeof uiPrefs.floatingOrbHidden === 'boolean') return !uiPrefs.floatingOrbHidden;
@@ -4278,16 +4276,12 @@ function getPluginSettings(options = {}) {
     quickMenuStyle: legacyQuickMenuStyle,
     radialOrbEnabled: resolvedRadialOrbEnabled,
     radialTopbarEnabled: resolvedRadialTopbarEnabled,
-    radialBottombarEnabled: resolvedRadialBottombarEnabled,
     floatingOrbHidden: !resolvedRadialOrbEnabled,
     radialOrbPos: savedOrbPos,
     quotaBadgeWindowMode: validQuotaWindowModes.has(uiPrefs.quotaBadgeWindowMode) ? uiPrefs.quotaBadgeWindowMode : 'auto',
     panelLanguage: hasExplicitPanelLanguage ? uiPrefs.panelLanguage : 'zh-CN',
     panelLanguageExplicit: hasExplicitPanelLanguage,
     showTurnFooterStats: uiPrefs.showTurnFooterStats !== false,
-    showComposerQuotaSummary: uiPrefs.showComposerQuotaSummary === true,
-    simplifiedModelPickerEnabled: uiPrefs.simplifiedModelPickerEnabled !== false,
-    nextPromptEnabled: uiPrefs.nextPromptEnabled === true,
     cliAccountEmail: uiPrefs.cliAccountEmail || null,
     accounts: settings.accounts || {},
     updatedAt: settings.updatedAt || '',
@@ -4390,7 +4384,7 @@ function savePluginSettings(payload = {}, options = {}) {
   const validPanelDockModes = new Set(['popover', 'aux', 'page']);
   const validDockPositions = new Set(['flow', 'compact', 'fixed', 'aux', 'page', 'hide']);
   const validQuotaWindowModes = new Set(['auto', '5h', 'weekly', 'both']);
-  const validQuickMenuStyles = new Set(['floating', 'topbar', 'bottombar', 'classic']);
+  const validQuickMenuStyles = new Set(['floating', 'topbar', 'classic']);
   if (typeof payload.autoCheckUpdate === 'boolean') {
     topLevelUiPrefs.autoCheckUpdate = payload.autoCheckUpdate;
   }
@@ -4459,9 +4453,6 @@ function savePluginSettings(payload = {}, options = {}) {
   if (typeof payload.radialTopbarEnabled === 'boolean') {
     topLevelUiPrefs.radialTopbarEnabled = payload.radialTopbarEnabled;
   }
-  if (typeof payload.radialBottombarEnabled === 'boolean') {
-    topLevelUiPrefs.radialBottombarEnabled = payload.radialBottombarEnabled;
-  }
   if (payload.radialOrbPos && typeof payload.radialOrbPos === 'object'
     && Number.isFinite(Number(payload.radialOrbPos.x)) && Number.isFinite(Number(payload.radialOrbPos.y))) {
     topLevelUiPrefs.radialOrbPos = {
@@ -4479,15 +4470,6 @@ function savePluginSettings(payload = {}, options = {}) {
   }
   if (typeof payload.showTurnFooterStats === 'boolean') {
     topLevelUiPrefs.showTurnFooterStats = payload.showTurnFooterStats;
-  }
-  if (typeof payload.showComposerQuotaSummary === 'boolean') {
-    topLevelUiPrefs.showComposerQuotaSummary = payload.showComposerQuotaSummary;
-  }
-  if (typeof payload.simplifiedModelPickerEnabled === 'boolean') {
-    topLevelUiPrefs.simplifiedModelPickerEnabled = payload.simplifiedModelPickerEnabled;
-  }
-  if (typeof payload.nextPromptEnabled === 'boolean') {
-    topLevelUiPrefs.nextPromptEnabled = payload.nextPromptEnabled;
   }
   if (typeof payload.cliAccountEmail === 'string') {
     topLevelUiPrefs.cliAccountEmail = payload.cliAccountEmail.trim() || null;

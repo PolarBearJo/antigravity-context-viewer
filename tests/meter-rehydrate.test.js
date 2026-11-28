@@ -776,7 +776,6 @@ test('5. 渲染层界面控制、推荐配置联动、白名单链接与三语�
     // 推荐配置勾选框联动启用与「全部恢复官方默认」（默认恢复不得传 force: true）
     h.elements.get('chk-rec-prompt').checked = false;
     h.elements.get('chk-rec-title').checked = false;
-    h.elements.get('chk-rec-lang').checked = false;
     h.elements.get('chk-rec-ctx').checked = false;
     h.elements.get('chk-rec-rehydrate').checked = true;
     h.elements.get('btn-enhance-preset-apply').click();

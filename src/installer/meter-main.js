@@ -101,37 +101,8 @@ function resolveBootProxySnapshot() {
 
 const bootProxySnapshot = resolveBootProxySnapshot();
 let languageServerProxy = null;
-const bootChineseSnapshots = new Map();
 
-/**
- * 解析当前进程启动瞬间的宿主汉化状态快照（同一 stateDir 与目标 ASAR 生命周期内保持不变，防止受隔离上下文或用户项目名误判）
- */
-function resolveBootChineseSnapshot(customAsarPath = null) {
-  const rawAsarTarget = customAsarPath || process.env.AG_METER_TEST_HOST_ASAR || null;
-  const asarKey = rawAsarTarget
-    ? (process.platform === 'win32' ? path.resolve(String(rawAsarTarget)).toLowerCase() : path.resolve(String(rawAsarTarget)))
-    : '__default_asar__';
-  const key = `${String(process.env.AG_METER_STATE_DIR || '__default__')}::${asarKey}`;
-  if (bootChineseSnapshots.has(key)) return bootChineseSnapshots.get(key);
-  let snap = { enabled: false, language: 'en' };
-  try {
-    const { loadModulesConfig, inspectDiskModules } = require('../runtime/modules-config');
-    const cfg = loadModulesConfig();
-    const disk = inspectDiskModules(rawAsarTarget);
-    const ch = cfg?.modules?.chinese || {};
-    const diskReady = disk.chineseReady !== undefined ? Boolean(disk.chineseReady) : Boolean(disk.chinese);
-    const active = Boolean(ch.enabled && String(ch.language || '').toLowerCase() !== 'en' && diskReady);
-    snap = {
-      enabled: active,
-      language: String(ch.language || (ch.enabled ? 'zh-CN' : 'en'))
-    };
-  } catch { }
-  bootChineseSnapshots.set(key, snap);
-  return snap;
-}
-try { resolveBootChineseSnapshot(); } catch { }
-
-function buildRuntimeModulesMeta(cfg, customAsarPath = null) {
+function buildRuntimeModulesMeta(cfg) {
   const diskProxy = cfg?.modules?.proxy || {};
   const diskEnabled = Boolean(diskProxy.enabled);
   const diskUrl = normalizeProxyUrl(diskProxy.proxyUrl || '');
@@ -141,9 +112,7 @@ function buildRuntimeModulesMeta(cfg, customAsarPath = null) {
   const runtimeBypass = normalizeBypassListForCompare(bootProxySnapshot.bypassList || '');
   const proxyNeedsRestart = runtimeEnabled !== diskEnabled ||
     (diskEnabled && runtimeEnabled && (diskUrl !== runtimeUrl || diskBypass !== runtimeBypass));
-  const bootZh = resolveBootChineseSnapshot(customAsarPath);
-  const diskCh = cfg?.modules?.chinese || {};
-  const diskZhActive = Boolean(diskCh.enabled && String(diskCh.language || '').toLowerCase() !== 'en');
+  const notifCfg = cfg?.modules?.notificationI18n || {};
   return {
     injectedAtStartup: Boolean(bootProxySnapshot.injectedAtStartup),
     proxyActive: runtimeEnabled,
@@ -151,9 +120,7 @@ function buildRuntimeModulesMeta(cfg, customAsarPath = null) {
     runtimeBypassList: typeof bootProxySnapshot.bypassList === 'string' ? bootProxySnapshot.bypassList : null,
     proxyNeedsRestart,
     languageServerProxy,
-    chineseActive: Boolean(bootZh.enabled),
-    chineseBootLanguage: bootZh.language,
-    chineseNeedsRestart: diskZhActive !== Boolean(bootZh.enabled)
+    notificationI18nEnabled: notifCfg.enabled !== false
   };
 }
 
@@ -320,8 +287,8 @@ function getMeterSource() {
     try {
       const { loadModulesConfig } = require('../runtime/modules-config');
       const mCfg = loadModulesConfig();
-      if (mCfg?.modules?.chinese) {
-        bootstrap += `window.__AGY_CHINESE_CONFIG__ = ${JSON.stringify(mCfg.modules.chinese)};\n`;
+      if (mCfg?.modules?.notificationI18n) {
+        bootstrap += `window.__AGY_NOTIFICATION_I18N_CONFIG__ = ${JSON.stringify(mCfg.modules.notificationI18n)};\n`;
       }
     } catch { }
     return `(() => {
@@ -398,7 +365,7 @@ async function handleModulesStatus(event, customAsar = null) {
       ok: true,
       data: cfg,
       disk: inspectDiskModules(customAsar),
-      runtime: buildRuntimeModulesMeta(cfg, customAsar),
+      runtime: buildRuntimeModulesMeta(cfg),
       configCorrupted: Boolean(cfg.__configCorrupted),
       configError: cfg.__configError || null,
       corruptedConfigPath: cfg.__corruptedConfigPath || null
@@ -453,11 +420,27 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
     const targetEnable = Boolean(enable);
     const disk = inspectDiskModules(extraOpts?.asarPath || null);
 
-    // 判断磁盘是否已经具备该模块所需脚本、字典及配置读取能力
+    if (moduleName === 'notificationI18n') {
+      cfg.modules.notificationI18n = {
+        enabled: targetEnable,
+        language: targetEnable ? 'zh-CN' : 'en',
+        lastUpdated: new Date().toISOString()
+      };
+      saveModulesConfig(cfg);
+      return {
+        ok: true,
+        status: 'config_toggled',
+        data: cfg,
+        disk,
+        runtime: buildRuntimeModulesMeta(cfg),
+        restartRequired: false,
+        message: targetEnable ? '已启用系统通知汉化' : '已关闭系统通知汉化'
+      };
+    }
+
+    // 判断磁盘是否已经具备该模块所需脚本及配置读取能力
     const hasDiskCapability = (() => {
-      if (moduleName === 'chinese') {
-        return Boolean(disk.chineseReady);
-      } else if (moduleName === 'proxy') {
+      if (moduleName === 'proxy') {
         return Boolean(disk.proxyReady);
       } else if (moduleName === 'meter') {
         return Boolean(disk.meterReady);
@@ -467,10 +450,6 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
 
     // 结果类型 1: 已有完整运行时可通过配置切换 (config_toggled)
     if (hasDiskCapability) {
-      // 在任何写盘修改之前先锁定本生命周期的启动汉化快照，防止先 toggle 后读盘自欺
-      resolveBootChineseSnapshot(extraOpts?.asarPath);
-      const prevChineseEnabled = Boolean(cfg.modules.chinese?.enabled);
-      const prevChineseLang = cfg.modules.chinese?.language || (prevChineseEnabled ? 'zh-CN' : 'en');
       if (moduleName === 'proxy' && extraOpts) {
         if (extraOpts.proxyUrl !== undefined) {
           const check = validateProxyUrlInput(extraOpts.proxyUrl);
@@ -480,7 +459,7 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
               status: 'invalid_config',
               data: cfg,
               disk,
-              runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
+              runtime: buildRuntimeModulesMeta(cfg),
               error: check.error,
               restartRequired: false
             };
@@ -492,7 +471,7 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
             status: 'invalid_config',
             data: cfg,
             disk,
-            runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
+            runtime: buildRuntimeModulesMeta(cfg),
             error: '开启免 TUN 前请填写有效的本地代理地址',
             restartRequired: false
           };
@@ -503,53 +482,15 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
         cfg.modules.proxy.lastUpdated = new Date().toISOString();
       }
 
-      if (moduleName === 'chinese') {
-        const { normalizeBrandTitle, normalizeClientLanguage } = require('../runtime/modules-config');
-        const nextLang = normalizeClientLanguage(extraOpts?.language, targetEnable);
-        const nextBrand = extraOpts?.brandTitle !== undefined
-          ? normalizeBrandTitle(extraOpts.brandTitle)
-          : cfg.modules.chinese.brandTitle;
-        cfg.modules.chinese.language = nextLang;
-        cfg.modules.chinese.enabled = nextLang === 'zh-CN';
-        cfg.modules.chinese.brandTitle = nextBrand;
-        cfg.modules.chinese.lastUpdated = new Date().toISOString();
-      } else {
-        cfg.modules[moduleName].enabled = targetEnable;
-      }
-
+      cfg.modules[moduleName].enabled = targetEnable;
       saveModulesConfig(cfg);
-      if (moduleName === 'chinese' && extraOpts?.brandTitle !== undefined) {
-        try {
-          const utils = loadHostUtils();
-          const wins = utils && typeof utils.getHubWindows === 'function' ? utils.getHubWindows() : [];
-          for (const w of wins) {
-            const wc = getWindowWebContents(w);
-            if (wc && !wc.isDestroyed()) {
-              wc.send('context-meter:brand-title-changed', cfg.modules.chinese.brandTitle);
-            }
-          }
-        } catch { }
-      }
 
-      const runtime = buildRuntimeModulesMeta(cfg, extraOpts?.asarPath);
-      const langChanged = moduleName === 'chinese' && (
-        Boolean(cfg.modules.chinese.enabled) !== prevChineseEnabled ||
-        cfg.modules.chinese.language !== prevChineseLang
-      );
-      const brandOnlyUpdate = moduleName === 'chinese' && extraOpts?.brandTitle !== undefined && !langChanged;
-      const restartRequired = moduleName === 'proxy'
-        ? Boolean(runtime.proxyNeedsRestart)
-        : (brandOnlyUpdate ? false : Boolean(runtime.chineseNeedsRestart));
+      const runtime = buildRuntimeModulesMeta(cfg);
+      const restartRequired = moduleName === 'proxy' ? Boolean(runtime.proxyNeedsRestart) : false;
       const isEnabledNow = cfg.modules[moduleName].enabled;
-      const msg = brandOnlyUpdate
-        ? '已保存并热同步品牌标题设置'
-        : (!restartRequired
-          ? '已同步回当前运行状态，无需重启'
-          : (isEnabledNow
-            ? '已更新并保存设置，重启客户端后生效'
-            : (moduleName === 'chinese' && cfg.modules.chinese.brandTitle !== 'english')
-              ? '已保存品牌标题设置，重启客户端后生效'
-              : '已关闭配置，重启客户端后生效'));
+      const msg = !restartRequired
+        ? '已同步回当前运行状态，无需重启'
+        : (isEnabledNow ? '已更新并保存设置，重启客户端后生效' : '已关闭配置，重启客户端后生效');
       return {
         ok: true,
         status: 'config_toggled',
@@ -561,16 +502,9 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
       };
     }
 
-    // 若用户是关闭一个原本就未注入的模块，直接同步配置（只改目标语言，绝不覆盖原有品牌选择）
-    if (!targetEnable && !(moduleName === 'chinese' && extraOpts?.brandTitle && extraOpts.brandTitle !== 'english')) {
+    // 若用户是关闭一个原本就未注入的模块，直接同步配置
+    if (!targetEnable) {
       cfg.modules[moduleName].enabled = false;
-      if (moduleName === 'chinese') {
-        cfg.modules.chinese.language = 'en';
-        if (extraOpts?.brandTitle !== undefined) {
-          const { normalizeBrandTitle } = require('../runtime/modules-config');
-          cfg.modules.chinese.brandTitle = normalizeBrandTitle(extraOpts.brandTitle);
-        }
-      }
       if (moduleName === 'proxy' && extraOpts) {
         if (typeof extraOpts.proxyUrl === 'string' && extraOpts.proxyUrl.trim()) {
           cfg.modules.proxy.proxyUrl = extraOpts.proxyUrl.trim();
@@ -581,24 +515,12 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
         cfg.modules.proxy.lastUpdated = new Date().toISOString();
       }
       saveModulesConfig(cfg);
-      if (moduleName === 'chinese' && extraOpts?.brandTitle !== undefined) {
-        try {
-          const utils = loadHostUtils();
-          const wins = utils && typeof utils.getHubWindows === 'function' ? utils.getHubWindows() : [];
-          for (const w of wins) {
-            const wc = getWindowWebContents(w);
-            if (wc && !wc.isDestroyed()) {
-              wc.send('context-meter:brand-title-changed', cfg.modules.chinese.brandTitle);
-            }
-          }
-        } catch { }
-      }
       return {
         ok: true,
         status: 'config_toggled',
         data: cfg,
         disk,
-        runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
+        runtime: buildRuntimeModulesMeta(cfg),
         restartRequired: false,
         message: '模块未注入，配置保持关闭'
       };
@@ -610,22 +532,13 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
     const installEntry = fs.existsSync(path.join(installerDir, 'src', 'installer', 'install.js'))
       ? './src/installer/install'
       : './install';
-    const installBrandSupport = moduleName === 'chinese' && extraOpts.brandTitle && extraOpts.brandTitle !== 'english';
-    if ((targetEnable || installBrandSupport) && disk.meterReady && disk.asarPath && ['proxy', 'chinese'].includes(moduleName)
+    if (targetEnable && disk.meterReady && disk.asarPath && moduleName === 'proxy'
       && (fs.existsSync(path.join(installerDir, 'src', 'installer', 'install.js')) || fs.existsSync(path.join(installerDir, 'install.js')))) {
       const patch = { enabled: true };
-      if (moduleName === 'proxy') {
-        const proxy = validateProxyUrlInput(extraOpts.proxyUrl ?? cfg.modules.proxy.proxyUrl);
-        if (!proxy.ok) return { ok: false, status: 'invalid_config', error: proxy.error };
-        patch.proxyUrl = proxy.value;
-        if (typeof extraOpts.bypassList === 'string') patch.bypassList = extraOpts.bypassList.trim();
-      } else {
-        const { normalizeBrandTitle, normalizeClientLanguage } = require('../runtime/modules-config');
-        patch.language = normalizeClientLanguage(extraOpts.language, targetEnable);
-        patch.enabled = patch.language === 'zh-CN';
-        if (extraOpts.brandTitle !== undefined) patch.brandTitle = normalizeBrandTitle(extraOpts.brandTitle);
-      }
-      resolveBootChineseSnapshot(disk.asarPath);
+      const proxy = validateProxyUrlInput(extraOpts.proxyUrl ?? cfg.modules.proxy.proxyUrl);
+      if (!proxy.ok) return { ok: false, status: 'invalid_config', error: proxy.error };
+      patch.proxyUrl = proxy.value;
+      if (typeof extraOpts.bypassList === 'string') patch.bypassList = extraOpts.bypassList.trim();
       const rt = resolveNodeRuntime();
       const argv = [
         ...rt.args, '-e',
@@ -649,11 +562,10 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
         });
         const installed = inspectDiskModules(disk.asarPath, { forceRefresh: true });
         const next = loadModulesConfig();
-        const ready = moduleName === 'proxy' ? installed.proxyReady : installed.chineseReady;
-        if (!ready) throw new Error('磁盘校验未找到可选模块');
+        if (!installed.proxyReady) throw new Error('磁盘校验未找到可选模块');
         return {
           ok: true, status: 'config_toggled', data: next, disk: installed,
-          runtime: buildRuntimeModulesMeta(next, disk.asarPath), restartRequired: true,
+          runtime: buildRuntimeModulesMeta(next), restartRequired: true,
           message: '可选模块已安装，重启客户端后生效'
         };
       } catch (error) {
@@ -666,13 +578,11 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
     }
 
     // 组件缺失且无法在本次启动中写盘时，保留原配置并显示终端入口。
-    const modLabel = moduleName === 'chinese' ? '汉化' : (moduleName === 'proxy' ? '免 TUN 代理' : '核心监控');
-    const partialReason = moduleName === 'chinese'
-      ? (disk.chinese && !disk.chineseReady ? (disk.chineseReason || '汉化资源或门禁不完整') : '')
-      : (moduleName === 'proxy'
-        ? (disk.proxy && !disk.proxyReady ? (disk.proxyReason || '代理拦截代码不完整') : '')
-        : (disk.meter && !disk.meterReady ? (disk.meterReason || '核心监控资源不完整') : ''));
-    const subCmd = moduleName === 'proxy' ? 'proxy:enable' : (moduleName === 'chinese' ? 'chinese:enable' : 'install');
+    const modLabel = moduleName === 'proxy' ? '免 TUN 代理' : '核心监控';
+    const partialReason = moduleName === 'proxy'
+      ? (disk.proxy && !disk.proxyReady ? (disk.proxyReason || '代理拦截代码不完整') : '')
+      : (disk.meter && !disk.meterReady ? (disk.meterReason || '核心监控资源不完整') : '');
+    const subCmd = moduleName === 'proxy' ? 'proxy:enable' : 'install';
     const cmdHint = formatInstallCommandHint(subCmd);
     const detailSuffix = partialReason ? `原因：${partialReason}。` : '';
     return {
@@ -680,7 +590,7 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
       status: 'install_failed',
       data: cfg,
       disk,
-      runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
+      runtime: buildRuntimeModulesMeta(cfg),
       error: `当前客户端磁盘 ASAR 未注入${modLabel}组件（或组件不完整）。${detailSuffix}请先从系统托盘/菜单彻底退出 Antigravity（仅点关闭按钮可能后台驻留锁定 app.asar），然后${cmdHint} 完成注入后再重启。`,
       restartRequired: false
     };
@@ -1215,31 +1125,6 @@ function registerMeterIpcHandlers(ipcMain) {
 
   ipcMain.handle('context-meter:restart-host', handleRestartHost);
 
-  if (typeof ipcMain.on === 'function') {
-    ipcMain.on('context-meter:get-chinese-config-sync', (event) => {
-      const url = isLocalMainFrameSender(event);
-      if (!url) {
-        event.returnValue = { enabled: false, language: 'en', brandTitle: 'english', resolved: false };
-        return;
-      }
-      try {
-        const { loadModulesConfig } = require('../runtime/modules-config');
-        const cfg = loadModulesConfig();
-        const ch = cfg?.modules?.chinese;
-        if (ch && typeof ch === 'object') {
-          const enabled = ch.enabled === true && ch.language !== 'en';
-          const language = ch.language || (enabled ? 'zh-CN' : 'en');
-          const brandTitle = ch.brandTitle || 'english';
-          event.returnValue = { enabled, language, brandTitle, resolved: true };
-          return;
-        }
-        event.returnValue = { enabled: false, language: 'en', brandTitle: 'english', resolved: false };
-      } catch (e) {
-        event.returnValue = { enabled: false, language: 'en', brandTitle: 'english', resolved: false };
-      }
-    });
-  }
-
   ipcMain.handle('context-meter:enhance-status', async (event, options) => {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
@@ -1295,8 +1180,6 @@ function registerMeterIpcHandlers(ipcMain) {
   ipcMain.handle('context-meter:modules-status', handleModulesStatus);
   ipcMain.handle('context-meter:toggle-module', (event, name, enable, options) =>
     handleToggleModule(event, name, enable, {
-      language: options?.language,
-      brandTitle: options?.brandTitle,
       proxyUrl: options?.proxyUrl,
       bypassList: options?.bypassList
     }));
@@ -1407,34 +1290,6 @@ function registerMeterIpcHandlers(ipcMain) {
       };
     } catch (e) {
       return { ok: false, error: e.message };
-    }
-  });
-
-  ipcMain.handle('context-meter:predict-next-prompt', async (event, payload = {}) => {
-    const url = isLocalMainFrameSender(event);
-    if (!url) throw new Error('仅允许本机主聊天窗口');
-    try {
-      const settings = getPluginSettings();
-      if (settings.nextPromptEnabled !== true) {
-        return { ok: true, abstained: true, suggestion: '', reason: 'feature_disabled', requestCount: 0 };
-      }
-      const { predictNextPromptAsync } = require('../core/meter-next-prompt');
-      const safeInput = {
-        cascadeId: typeof payload?.cascadeId === 'string' ? payload.cascadeId : undefined,
-        turnId: typeof payload?.turnId === 'string' ? payload.turnId : undefined,
-        language: typeof payload?.language === 'string' ? payload.language : undefined,
-        turns: Array.isArray(payload?.turns) ? payload.turns : [],
-        preferences: Array.isArray(payload?.preferences) ? payload.preferences : [],
-        verificationEvidence: typeof payload?.verificationEvidence === 'string' ? payload.verificationEvidence : undefined,
-        taskMarkdown: typeof payload?.taskMarkdown === 'string' ? payload.taskMarkdown : undefined
-      };
-      return await predictNextPromptAsync(safeInput, {
-        origin: url.origin,
-        model: typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim() : undefined,
-        allowGetModelResponseFallback: payload?.allowGetModelResponseFallback === true
-      });
-    } catch (e) {
-      return { ok: false, abstained: true, suggestion: '', error: e.message };
     }
   });
 }
@@ -2127,12 +1982,12 @@ async function tryInAppHotReloadAfterUpdate(updateRes, options = {}) {
         settingsBootstrap = `window.__AGContextMeterSettings = ${JSON.stringify(settingsSnap)};\n`;
       }
     } catch { }
-    let chineseBootstrap = '';
+    let notifBootstrap = '';
     try {
       const { loadModulesConfig } = require('../runtime/modules-config');
       const mCfg = loadModulesConfig();
-      if (mCfg?.modules?.chinese) {
-        chineseBootstrap = `window.__AGY_CHINESE_CONFIG__ = ${JSON.stringify(mCfg.modules.chinese)};\n`;
+      if (mCfg?.modules?.notificationI18n) {
+        notifBootstrap = `window.__AGY_NOTIFICATION_I18N_CONFIG__ = ${JSON.stringify(mCfg.modules.notificationI18n)};\n`;
       }
     } catch { }
 
@@ -2156,7 +2011,7 @@ async function tryInAppHotReloadAfterUpdate(updateRes, options = {}) {
       const injectScript = `
 window.__AGContextMeterLive = ${JSON.stringify(liveBridgeObj)};
 window.__AGContextMeterHotReloadContext = ${JSON.stringify(hotCtxObj)};
-${settingsBootstrap}${chineseBootstrap}
+${settingsBootstrap}${notifBootstrap}
 ${coreCode}
 ${rendererCode}
 true;`;

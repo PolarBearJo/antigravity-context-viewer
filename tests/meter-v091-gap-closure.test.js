@@ -16,8 +16,7 @@ const core = require('../src/core/meter-core');
 const collector = require('../src/core/meter-collector');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'meter-renderer.js'), 'utf8');
-const I18N_RUNTIME_SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', 'i18n-runtime.js'), 'utf8');
-const I18N_RUNTIME_SHIPPED = fs.readFileSync(path.join(__dirname, '..', 'i18n', 'i18n-runtime.js'), 'utf8');
+const NOTIF_I18N_SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'runtime', 'macos-notification-i18n.js'), 'utf8');
 const MAIN_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
 const ENHANCE_SOURCE = fs.readFileSync(path.join(__dirname, '..', 'src', 'installer', 'meter-enhance.js'), 'utf8');
 
@@ -131,36 +130,11 @@ function harness() {
 }
 
 // ---------------------------------------------------------------- #90 A
-test('v0.9.1 第8轮 / A1: i18n 悬停入口对插件节点与受保护正文提前返回，且无 50ms 全局浮层扫描定时器', () => {
-  // 两份运行时逐字节一致
-  assert.equal(I18N_RUNTIME_SRC, I18N_RUNTIME_SHIPPED, 'src/i18n 与 i18n 两份 i18n-runtime.js 必须逐字节一致');
-  const crypto = require('node:crypto');
-  assert.equal(
-    crypto.createHash('sha256').update(I18N_RUNTIME_SRC).digest('hex'),
-    crypto.createHash('sha256').update(I18N_RUNTIME_SHIPPED).digest('hex'),
-    '两份 i18n-runtime.js SHA-256 必须一致'
-  );
-
-  // 悬停入口必须最先做插件节点 / 受保护正文短路
-  const hoverBlock = I18N_RUNTIME_SRC.match(/var onHoverAction = function \(e\) \{[\s\S]*?lastHoverTime = now;/)?.[0] || '';
-  assert.ok(hoverBlock, '必须存在悬停入口 onHoverAction');
-  assert.match(hoverBlock, /if \(isPluginOwnedNode\(target\)\) return;/, '插件节点必须最先提前返回');
-  assert.match(hoverBlock, /if \(isProtectedContentNode\(target\)\) return;/, '受保护正文必须提前返回');
-  assert.ok(
-    hoverBlock.indexOf('isPluginOwnedNode(target)') < hoverBlock.indexOf('lastHoverTime < 120'),
-    '插件节点短路必须早于 120ms 节流判定，连计时都不消耗'
-  );
-
-  // 插件根 / 顶层径向挂载 / 受保护正文选择器齐备
-  assert.match(I18N_RUNTIME_SRC, /function isPluginOwnedNode\(/, '必须实现 isPluginOwnedNode');
-  assert.match(I18N_RUNTIME_SRC, /function isProtectedContentNode\(/, '必须实现 isProtectedContentNode');
-  assert.match(I18N_RUNTIME_SRC, /#ag-context-meter/, '必须覆盖插件宿主节点');
-  assert.match(I18N_RUNTIME_SRC, /data-ag-radial-top-layer/, '必须覆盖顶层径向挂载层');
-
-  // 全局浮层扫描定时器必须彻底不存在
-  assert.equal(/setInterval\s*\(/.test(I18N_RUNTIME_SRC), false, 'i18n 运行时严禁残留任何周期扫描定时器');
-  assert.equal(/setTimeout\s*\([^)]*,\s*50\s*\)/.test(I18N_RUNTIME_SRC), false, '严禁残留 50ms 全局浮层扫描定时器');
-  assert.equal(/15000/.test(I18N_RUNTIME_SRC), false, '严禁残留 15 秒全树扫描常量');
+test('v0.9.1 第8轮 / A1: macos-notification-i18n 无全局定时器/无宿主全域 DOM 扫描', () => {
+  const noComments = NOTIF_I18N_SRC.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  assert.equal(/setInterval\s*\(/.test(noComments), false, '严禁任何周期扫描定时器');
+  assert.equal(/new\s+MutationObserver/.test(noComments), false, '严禁全树 MutationObserver');
+  assert.equal(/__AGY_I18N_INITIALIZED__/.test(noComments), false, '严禁触碰 Prism 宿主全局标');
 });
 
 // ---------------------------------------------------------------- #90 B

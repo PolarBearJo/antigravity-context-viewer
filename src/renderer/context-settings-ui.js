@@ -1310,32 +1310,6 @@ const {
 
       <div class="ag-ns-row">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="settings.radial.bottombar.title">底栏径向展开</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.radialBottombar.desc">点击输入框下方上下文入口原地收缩为正圆并向上展开 180° 扇形</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span class="ag-ns-switch-state" data-ag-ns-sw-status="radialBottombar" aria-live="polite"></span>
-            <button type="button" id="ag-ns-sw-radialBottombar" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="radialBottombar"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="ns.showComposerBar.title">输入框下方显示底栏状态摘要</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.showComposerBar.desc">在输入框底部展示当前上下文、速率、缓存命中与额度摘要</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span class="ag-ns-switch-state" data-ag-ns-sw-status="showComposerBar" aria-live="polite"></span>
-            <button type="button" id="ag-ns-sw-showComposerBar" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="showComposerBar"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="ag-ns-row">
-        <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="settings.turnFooter.label">每轮回复尾部统计</div>
           <div class="ag-ns-row-desc" data-i18n="ns.turnFooter.desc">在助手回复操作栏末尾显示本轮模型、用量与耗时微标</div>
         </div>
@@ -1343,19 +1317,6 @@ const {
           <div class="ag-ns-switch-wrap">
             <span class="ag-ns-switch-state" data-ag-ns-sw-status="showTurnFooter" aria-live="polite"></span>
             <button type="button" id="ag-ns-sw-showTurnFooter" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="showTurnFooter"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="ag-ns-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="settings.nextPrompt.label">下一句预测建议</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.nextPrompt.desc">默认关闭 · 开启后每轮结束会调用当前账号模型并消耗额外额度，按 Tab 填入草稿</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span class="ag-ns-switch-state" data-ag-ns-sw-status="nextPromptEnabled" aria-live="polite"></span>
-            <button type="button" id="ag-ns-sw-nextPromptEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="nextPromptEnabled"></button>
           </div>
         </div>
       </div>
@@ -1428,38 +1389,19 @@ const {
     </div>
   </div>
 
-  <!-- 4. 客户端界面语言与品牌 -->
-  <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card">
-    <h2 class="ag-ns-group-title" data-i18n="ns.group.i18n">客户端界面语言与品牌</h2>
+  <!-- 4. 插件语言与系统通知 -->
+  <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="notif-i18n-card">
+    <h2 class="ag-ns-group-title" data-i18n="ns.group.i18n">插件语言与系统通知</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="ns.clientLang.title">Antigravity 客户端界面语言</div>
-            <div id="ag-ns-i18n-desc" class="ag-ns-row-desc" data-i18n="settings.clientLang.detecting">正在检测桌面端汉化运行状态…</div>
-          </div>
-          <span id="ag-ns-i18n-badge" class="ag-ns-pill">English</span>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-          <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="clientLanguage">
-            <button type="button" id="ag-ns-btn-client-zh" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="zh-CN">简体中文</button>
-            <button type="button" id="ag-ns-btn-client-en" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="en">English</button>
-          </div>
-          <button type="button" id="ag-ns-btn-apply-client-lang" class="ag-ns-btn is-primary" data-ag-ns-action="applyClientLang" data-i18n="settings.clientLang.applyRestart">应用并重启</button>
-        </div>
-        <div id="ag-ns-client-lang-feedback" class="ag-ns-note-box" hidden></div>
-      </div>
-
       <div class="ag-ns-row">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="ns.brand.title">左上角品牌文字显示</div>
-          <div id="ag-ns-brand-desc" class="ag-ns-row-desc" data-i18n="ns.brand.desc">仅作用于宿主左上角品牌位，不影响插件面板语言</div>
+          <div class="ag-ns-row-title" data-i18n="ns.notifI18n.title">系统通知中文化（macOS 调度中心）</div>
+          <div class="ag-ns-row-desc" data-i18n="ns.notifI18n.desc">仅拦截智能体完成/权限系统通知为中文；宿主界面汉化由 Obsidian Prism 负责</div>
         </div>
         <div class="ag-ns-control">
-          <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="brandTitle">
-            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="english" data-i18n="enhance.brand.english">Antigravity</button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="hidden" data-i18n="enhance.brand.hidden">隐藏</button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="translated" data-i18n="enhance.brand.translated">反重力</button>
+          <div class="ag-ns-switch-wrap">
+            <span class="ag-ns-switch-state" data-ag-ns-sw-status="notificationI18n" aria-live="polite"></span>
+            <button type="button" id="ag-ns-sw-notificationI18n" class="ag-ns-switch" role="switch" aria-checked="true" data-ag-ns-switch="notificationI18n"></button>
           </div>
         </div>
       </div>
@@ -2444,31 +2386,6 @@ const {
         asLiveSummary.className = 'ag-ns-note-box ' + (status.autoSwitchLiveSummaryTone === 'warn' ? 'is-error' : '');
       } else {
         asLiveSummary.hidden = true;
-      }
-    }
-
-    var i18nBadge = byId(root, 'ag-ns-i18n-badge');
-    if (i18nBadge && status.clientLangBadgeText) {
-      i18nBadge.textContent = status.clientLangBadgeText;
-      i18nBadge.className = 'ag-ns-pill ' + (status.clientLangBadgeClass || '');
-    }
-    var i18nDesc = byId(root, 'ag-ns-i18n-desc');
-    if (i18nDesc && status.clientLangDescText) {
-      i18nDesc.textContent = status.clientLangDescText;
-    }
-    var applyClientLangBtn = byId(root, 'ag-ns-btn-apply-client-lang');
-    if (applyClientLangBtn) {
-      applyClientLangBtn.disabled = Boolean(status.clientLangBusy);
-      if (status.clientLangBtnText) applyClientLangBtn.textContent = status.clientLangBtnText;
-    }
-    var clientLangFb = byId(root, 'ag-ns-client-lang-feedback');
-    if (clientLangFb) {
-      if (status.clientLangFeedback) {
-        clientLangFb.hidden = false;
-        clientLangFb.textContent = status.clientLangFeedback;
-        clientLangFb.className = 'ag-ns-note-box ' + (status.clientLangFeedbackOk === false ? 'is-error' : (status.clientLangFeedbackOk === true ? 'is-ok' : ''));
-      } else {
-        clientLangFb.hidden = true;
       }
     }
 

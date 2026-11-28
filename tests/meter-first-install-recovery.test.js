@@ -18,7 +18,7 @@ const {
   inspectDiskModules,
   invalidateDiskModulesCache
 } = require('../src/runtime/modules-config');
-const { generateChinesePreloadCode, TAGS } = require('../src/installer/modular-installer');
+const { TAGS } = require('../src/installer/modular-installer');
 const {
   inspectHostRecoveryState,
   backupHostAsarByVersion,
@@ -266,89 +266,44 @@ function createRendererLangHarness(opts = {}) {
   return { sandbox, elements, scans, storageMap, flush, api: sandbox.__AGContextMeter };
 }
 
-test('需求三-1: 首次全新安装 4 项可选增强默认全关，缺失字段 fail-closed，已有配置与遗留显式启用保留', async (t) => {
+test('需求三-1: 首次全新安装可选项默认安全且 notificationI18n 默认开启、缺失字段容错且不泄露宿主状态', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-first-install-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const stateDir1 = path.join(root, 'state-isolated');
   const legacyDirNoConfig = path.join(root, 'localapp-1');
   fs.mkdirSync(path.join(legacyDirNoConfig, 'AntigravityChinese'), { recursive: true });
-  // 仅有旧 installation.json 或 enabled:false 的 config.json，不得误开启汉化
   fs.writeFileSync(path.join(legacyDirNoConfig, 'AntigravityChinese', 'installation.json'), JSON.stringify({ installed: 'x' }), 'utf8');
   fs.writeFileSync(path.join(legacyDirNoConfig, 'AntigravityChinese', 'config.json'), JSON.stringify({ enabled: false }), 'utf8');
 
   const firstCfg = loadModulesConfig({ stateDir: stateDir1, localAppData: legacyDirNoConfig });
   assert.equal(firstCfg.modules.meter.enabled, true, '核心上下文监控应默认开启');
-  assert.equal(firstCfg.modules.chinese.enabled, false, '首次全新安装汉化必须默认关闭');
-  assert.equal(firstCfg.modules.chinese.language, 'en');
+  assert.equal('chinese' in firstCfg.modules, false, '不得再保留与 Prism 重叠的 chinese 模块');
+  assert.equal(firstCfg.modules.notificationI18n.enabled, true, '独立通知汉化应默认开启');
+  assert.equal(firstCfg.modules.notificationI18n.language, 'zh-CN');
   assert.equal(firstCfg.modules.proxy.enabled, false, '首次全新安装免 TUN 代理必须默认关闭');
   assert.equal(firstCfg.modules.enhance.promptTier, 0, '首次安装提示词优化必须为官方 0 档');
   assert.equal(firstCfg.modules.enhance.chineseTitle, false, '首次安装中文标题补丁必须默认关闭');
   assert.equal(firstCfg.modules.rehydrate.enabled, false, '首次安装防有损压缩必须默认关闭');
 
-  // 验证缺 enabled/language 或显式关闭的 fail-closed 行为
   const modPath1 = path.join(stateDir1, 'modules.json');
-  for (const zhRaw of [{}, { language: 'zh-CN' }, { enabled: false, language: 'zh-CN' }]) {
-    fs.writeFileSync(modPath1, JSON.stringify({
-      schemaVersion: DEFAULT_CONFIG.schemaVersion,
-      modules: { ...DEFAULT_CONFIG.modules, chinese: zhRaw }
-    }), 'utf8');
-    const c = loadModulesConfig({ stateDir: stateDir1 });
-    assert.equal(c.modules.chinese.enabled, false, `缺失或显式关闭字段 ${JSON.stringify(zhRaw)} 必须 fail-closed`);
-    assert.equal(c.modules.chinese.language, 'en');
-  }
-
-  // 验证生成出来的 preload 门禁脚本在 chinese:{} 下绝不开启汉化
-  const preloadGate = generateChinesePreloadCode('{}', '/* runtime */');
-  assert.equal(preloadGate.includes('_ch.enabled === true'), true);
-  assert.equal(preloadGate.includes('_ch.enabled !== false'), false);
-
-  const vmSandbox = {
-    window: {},
-    globalThis: {},
-    electron_1: undefined,
-    require: (id) => {
-      if (id === 'fs') {
-        return {
-          existsSync: (p) => p === modPath1,
-          readFileSync: () => JSON.stringify({ modules: { chinese: {} } })
-        };
-      }
-      if (id === 'path') return path;
-      if (id === 'os') return os;
-      return {};
-    },
-    process: { platform: 'win32', env: { AG_METER_STATE_DIR: stateDir1 } },
-    document: null
-  };
-  vm.createContext(vmSandbox);
-  vm.runInContext(preloadGate, vmSandbox);
-  assert.equal(vmSandbox.window.__AGY_I18N_CONFIG__?.enabled, undefined, '缺 enabled 的配置在 preload 门禁中必须提前 return 不执行汉化');
-
-  // 验证老用户显式 enabled:true（哪怕缺 language）保持开启
   fs.writeFileSync(modPath1, JSON.stringify({
     schemaVersion: DEFAULT_CONFIG.schemaVersion,
-    modules: { ...DEFAULT_CONFIG.modules, chinese: { enabled: true } }
+    modules: { ...DEFAULT_CONFIG.modules, notificationI18n: { enabled: false, language: 'zh-CN' } }
   }), 'utf8');
-  const legacyEnabledCfg = loadModulesConfig({ stateDir: stateDir1 });
-  assert.equal(legacyEnabledCfg.modules.chinese.enabled, true);
-  assert.equal(legacyEnabledCfg.modules.chinese.language, 'zh-CN');
-
-  // 旧独立工具的配置不能代表用户在新插件里选择开启模块。
-  fs.writeFileSync(path.join(legacyDirNoConfig, 'AntigravityChinese', 'config.json'), JSON.stringify({ enabled: true }), 'utf8');
-  const newInstallWithLegacy = loadModulesConfig({ stateDir: path.join(root, 'fresh-unified-state'), localAppData: legacyDirNoConfig });
-  assert.equal(newInstallWithLegacy.modules.chinese.enabled, false);
-  assert.equal(newInstallWithLegacy.modules.chinese.language, 'en');
+  const offCfg = loadModulesConfig({ stateDir: stateDir1 });
+  assert.equal(offCfg.modules.notificationI18n.enabled, false);
+  assert.equal(offCfg.modules.notificationI18n.language, 'en');
 
   // 传隔离 stateDir 不传 localAppData 时绝不穿透读取宿主机真实旧痕迹
   const isoCfg = loadModulesConfig({ stateDir: path.join(root, 'pure-iso-state') });
-  assert.equal(isoCfg.modules.chinese.enabled, false);
+  assert.equal(isoCfg.modules.notificationI18n.enabled, true);
   assert.equal(isoCfg.modules.proxy.enabled, false);
 });
 
 test('需求三-2: template 推荐增强复选框默认全部未勾选，面板语言自动跟随英文/中文宿主并优先用户显式选择', async () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'template.html'), 'utf8');
-  for (const id of ['chk-rec-prompt', 'chk-rec-title', 'chk-rec-lang', 'chk-rec-ctx', 'chk-rec-rehydrate', 'chk-enhance-chinese-title', 'chk-autohide-topbar-docked', 'chk-radial-orb', 'chk-radial-topbar', 'chk-radial-bottombar', 'chk-show-composer-quota', 'chk-show-turn-footer-stats', 'check-auto-update']) {
+  for (const id of ['chk-rec-prompt', 'chk-rec-title', 'chk-rec-ctx', 'chk-rec-rehydrate', 'chk-enhance-chinese-title', 'chk-autohide-topbar-docked', 'chk-radial-orb', 'chk-radial-topbar', 'chk-show-turn-footer-stats', 'check-auto-update']) {
     const tagMatch = html.match(new RegExp(`<input[^>]*id=["']${id}["'][^>]*>`, 'i'));
     assert.ok(tagMatch, `template.html 缺少元素 #${id}`);
     assert.equal(/\bchecked\b/i.test(tagMatch[0]), false, `首次安装可选增强复选框 #${id} 不得带默认 checked 属性`);
@@ -438,12 +393,12 @@ test('需求五 (ELV-105): 宿主更新覆盖自动检测、按版本备份隔�
   fs.writeFileSync(pePath, buildMockEnhancePe64());
   const enhanceTargets = [{ id: 'ls', label: 'language_server', path: pePath }];
 
-  // 1. 在 2.33.1 上安装并显式开启汉化 + 应用增强意图
+  // 1. 在 2.33.1 上安装并显式启用 notificationI18n + 应用增强意图
   await install({
     path: activeAsar,
     stateDir,
     noHotInject: true,
-    modules: { chinese: { enabled: true, language: 'zh-CN' } }
+    modules: { notificationI18n: { enabled: true, language: 'zh-CN' } }
   });
   await enhance.applyEnhancePatchAsync(
     { promptTier: 1, chineseTitle: 'on' },
@@ -488,7 +443,7 @@ test('需求五 (ELV-105): 宿主更新覆盖自动检测、按版本备份隔�
   assert.equal(parsedCheck.inspected.state, 'overwritten_by_host_update');
   assert.equal(sha256(activeAsar), sha256(clean234), 'check-only 模式不得修改 ASAR');
 
-  // 3. 执行完整恢复 -> 备份 2.34.0 且保留 2.33.1 备份，恢复插件及汉化开关 + enhance
+  // 3. 执行完整恢复 -> 备份 2.34.0 且保留 2.33.1 备份，恢复插件与增强意图
   const recRes = await recoverHostInstallation({
     asarPath: activeAsar,
     stateDir,
@@ -500,8 +455,7 @@ test('需求五 (ELV-105): 宿主更新覆盖自动检测、按版本备份隔�
   assert.equal(recRes.changed, true);
   assert.equal(recRes.hostVersion, '2.34.0');
   assert.equal(recRes.diskAfter.meterReady, true);
-  assert.equal(recRes.diskAfter.chineseReady, true);
-  assert.equal(loadModulesConfig({ stateDir }).modules.chinese.enabled, true, '恢复后必须保留用户之前开启的汉化配置');
+  assert.equal(loadModulesConfig({ stateDir }).modules.notificationI18n.enabled, true, '恢复后必须保留通知汉化配置');
   assert.ok(recRes.backupsByVersion['2.33.1']?.backup, '必须保留 2.33.1 原版备份');
   assert.ok(recRes.backupsByVersion['2.34.0']?.backup, '必须新建 2.34.0 版本隔离备份');
   assert.notEqual(recRes.backupsByVersion['2.33.1'].backup, recRes.backupsByVersion['2.34.0'].backup);

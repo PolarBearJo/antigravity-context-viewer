@@ -654,7 +654,7 @@ async function queryLiveWindow(options = {}) {
           } : null,
           effectiveBackendSource: backendStatus?.backendSource || (ipcRuntimeInfo?.backendVersion ? 'electron-ipc' : null),
           effectiveBackendVersion: backendStatus?.backendVersion || quotaState?.state?.collectorVersion || ipcRuntimeInfo?.backendVersion || null,
-          chineseActive: Boolean(window.__AGY_I18N_INITIALIZED__),
+          notificationI18nActive: Boolean(window.__AGY_NOTIFICATION_I18N_HOOKED__),
           badgeText: root?.getElementById('amount')?.textContent || null,
           route: s?.route || null,
           latest: s?.latest || null
@@ -1467,14 +1467,14 @@ async function runWatchDaemon(options = {}) {
       if (activeHostVer) lastSeenHostVersion = activeHostVer;
 
       let meterEnabled = true;
-      let chineseEnabled = false;
+      let notificationI18nEnabled = process.platform === 'darwin';
       try {
         const cfg = loadModulesConfig({ stateDir });
         if (cfg?.modules?.meter?.enabled === false) {
           meterEnabled = false;
         }
-        if (cfg?.modules?.chinese?.enabled === true && String(cfg?.modules?.chinese?.language || '').toLowerCase() !== 'en') {
-          chineseEnabled = true;
+        if (cfg?.modules?.notificationI18n?.enabled === false) {
+          notificationI18nEnabled = false;
         }
       } catch {}
 
@@ -1509,7 +1509,7 @@ async function runWatchDaemon(options = {}) {
           !live.active ||
           live.version !== expectedVersion ||
           (live.effectiveBackendVersion && live.effectiveBackendVersion !== expectedVersion) ||
-          (chineseEnabled && live.chineseActive === false) ||
+          (notificationI18nEnabled && process.platform === 'darwin' && live.notificationI18nActive === false) ||
           needsBridge
         );
 
@@ -1876,7 +1876,7 @@ async function runLiveCommand(cdpOptions = {}, customPath = null) {
 
 const CLI_VALUE_FLAGS = new Set([
   '--path', '--backup', '--port', '--proxy-url', '--bypass', '--out', '--name',
-  '--mode', '--limit', '--tier', '--title', '--context', '--brand', '--lang',
+  '--mode', '--limit', '--tier', '--title', '--context',
   '--account', '-a', '--model', '--session', '--cwd', '--interval', '--cli-path',
   '--ag-dir', '--cli-dir', '--state-dir'
 ]);
@@ -1895,7 +1895,7 @@ const CLI_KNOWN_COMMANDS = new Set([
   'unlock-status', 'unlock', 'unlock-restore',
   'enhance-status', 'enhance', 'enhance-restore',
   'rehydrate-status', 'rehydrate:enable', 'rehydrate:disable', 'rehydrate:remove', 'rehydrate:install-python',
-  'modules', 'chinese:enable', 'chinese:disable',
+  'modules',
   'proxy:enable', 'proxy:disable', 'proxy:set', 'proxy:test', 'proxy:launch', 'proxy:launcher',
   'usage', 'monitor', 'launch-cli', 'context-set', 'context-status',
   'ui', 'dashboard', 'statusline',
@@ -1939,7 +1939,7 @@ function printUsage() {
   node cli.js unlock [--cli] --mode <default|fixed|dynamic> [--limit N]  调整上下文长度上限
   node cli.js unlock-restore [--cli] [--path <bin>] 恢复官方原版二进制
   node cli.js enhance-status                检查系统提示词精简与中文标题内核状态
-  node cli.js enhance [--tier 0-4] [--title on|off] [--context default|512k|900k|dynamic] [--lang zh-CN|en] [--brand english|hidden|translated]
+  node cli.js enhance [--tier 0-4] [--title on|off] [--context default|512k|900k|dynamic]
   node cli.js enhance-restore               一键还原系统提示词、英文标题与默认上下文
   node cli.js rehydrate-status              检查「改善 AGY 有损压缩」与 Python 3.10+ 状态
   node cli.js rehydrate:enable              开启「改善 AGY 有损压缩」(写入 hooks.json)
@@ -2117,10 +2117,9 @@ async function main() {
       console.log('     * 运行中加载: ⏳ 未连接到支持热挂载的运行中窗口（如客户端未使用调试端口启动），请重启客户端后生效');
     }
 
-    console.log('   - 🇨🇳 客户端界面汉化 (桌面客户端):');
-    console.log(`     * 配置状态: [配置: ${cfg.modules.chinese.enabled ? '已开启' : '已关闭'}]`);
-    console.log(`     * 磁盘组件: ${disk.chineseReady ? '✅ 已注入（支持配置门禁与离线切换）' : (disk.chinese ? '⚠️ 磁盘注入不完整' : '⚪ 未注入')}`);
-    console.log(`     * 生效说明: ${cfg.modules.chinese.enabled ? '⏳ 重启 Antigravity 客户端后加载中文' : '⚪ 默认保持官方原生英文，可在客户端面板中随时开启并重启生效'}`);
+    console.log('   - 🔔 系统通知汉化 (macOS 调度中心):');
+    console.log(`     * 配置状态: [配置: ${cfg.modules.notificationI18n?.enabled !== false ? '已开启' : '已关闭'}]`);
+    console.log('     * 生效说明: 宿主整页界面汉化由 Obsidian Prism 负责；本模块仅轻量拦截系统通知');
 
     console.log('   - 🌐 免 TUN 网络直连 (本地代理):');
     console.log(`     * 配置状态: [配置: ${cfg.modules.proxy.enabled ? '已开启' : '已关闭'}] (代理: ${redactProxyUrl(cfg.modules.proxy.proxyUrl) || '未配置'})`);
@@ -2371,23 +2370,6 @@ async function main() {
     const titleVal = getFlag('--title');
     const ctxVal = getFlag('--context');
     const limitVal = getFlag('--limit');
-    const brandVal = getFlag('--brand');
-    const langVal = getFlag('--lang');
-    if (brandVal || langVal) {
-      const { loadModulesConfig, saveModulesConfig, normalizeBrandTitle, normalizeClientLanguage } = require('../runtime/modules-config');
-      const cfg = loadModulesConfig();
-      if (langVal) {
-        const nl = normalizeClientLanguage(langVal, cfg.modules.chinese.enabled);
-        cfg.modules.chinese.language = nl;
-        cfg.modules.chinese.enabled = nl === 'zh-CN';
-      }
-      if (brandVal) {
-        cfg.modules.chinese.brandTitle = normalizeBrandTitle(brandVal);
-      }
-      cfg.modules.chinese.lastUpdated = new Date().toISOString();
-      saveModulesConfig(cfg);
-      console.log(`✅ 已更新界面语言/品牌配置: language=${cfg.modules.chinese.language}, brandTitle=${cfg.modules.chinese.brandTitle}（重启客户端后生效）`);
-    }
     if (tierVal !== undefined || titleVal !== undefined || ctxVal !== undefined) {
       const res = applyEnhancePatch({
         promptTier: tierVal,
@@ -2448,12 +2430,8 @@ async function main() {
     console.log(`   - 配置状态: ${cfg.modules.meter.enabled ? '🟢 已启用' : '⚪ 已禁用'}`);
     console.log(`   - 磁盘注入: ${asarUtils.includes('installContextMeter') ? '✅ 已注入' : '⚪ 未注入'}`);
 
-    console.log('2. 客户端界面汉化 (Chinese Desktop):');
-    console.log(`   - 配置状态: ${cfg.modules.chinese.enabled ? '🟢 已启用' : '⚪ 已禁用'}`);
-    console.log(`   - 磁盘注入: ${asarPreload.includes('Antigravity Chinese Localization') ? '✅ 已注入' : '⚪ 未注入'}`);
-    if (cfg.modules.chinese.migratedFrom) {
-      console.log(`   - 迁移来源: ${cfg.modules.chinese.migratedFrom}`);
-    }
+    console.log('2. 系统通知汉化 (NotificationI18n):');
+    console.log(`   - 配置状态: ${cfg.modules.notificationI18n?.enabled !== false ? '🟢 已启用' : '⚪ 已禁用'}`);
 
     console.log('3. 免 TUN 网络直连 (ProxyNoTun):');
     console.log(`   - 配置状态: ${cfg.modules.proxy.enabled ? '🟢 已启用' : '⚪ 已禁用'}`);
@@ -2463,16 +2441,6 @@ async function main() {
     if (cfg.modules.proxy.migratedFrom) {
       console.log(`   - 迁移来源: ${cfg.modules.proxy.migratedFrom}`);
     }
-  } else if (cmd === 'chinese:enable' || cmd === 'chinese:disable') {
-    const { loadModulesConfig, saveModulesConfig } = require('../runtime/modules-config');
-    const cfg = loadModulesConfig();
-    const enable = cmd === 'chinese:enable';
-    cfg.modules.chinese.enabled = enable;
-    cfg.modules.chinese.language = enable ? 'zh-CN' : 'en';
-    cfg.modules.chinese.lastUpdated = new Date().toISOString();
-    saveModulesConfig(cfg);
-    await install({ path: customPath, modules: { chinese: { enabled: enable, language: cfg.modules.chinese.language } } });
-    console.log(`✅ 客户端界面汉化模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步！`);
   } else if (cmd === 'proxy:enable' || cmd === 'proxy:disable') {
     const { loadModulesConfig, saveModulesConfig } = require('../runtime/modules-config');
     const cfg = loadModulesConfig();

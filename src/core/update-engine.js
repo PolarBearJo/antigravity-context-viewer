@@ -966,9 +966,7 @@ function resolveLiveBundleFilesForSourceDir(sourceDir, options = {}) {
     'cli.js',
     'live-host.js',
     ...LEGACY_FLAT_DIST_FILES.filter(f => f !== 'meter-manifest.json'),
-    'rehydrate/rehydrate_after_compact.py',
-    'i18n/zh-CN.json',
-    'i18n/i18n-runtime.js'
+    'rehydrate/rehydrate_after_compact.py'
   ]));
   return strict
     ? flatCandidates.filter(f => fs.existsSync(path.join(sourceDir, f)))

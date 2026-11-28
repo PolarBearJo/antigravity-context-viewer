@@ -162,54 +162,15 @@ test('meter-enhance: 0~4 档位切换、中文标题等长替换、状态检测�
   }
 });
 
-test('客户端语言与品牌选项默认不暗中启用，支持三态品牌展示与持久化', () => {
+test('Obsidian Prism 伴侣模式默认仅保留独立 notificationI18n，不再注入宿主 chinese/brandTitle', () => {
   const def = JSON.parse(JSON.stringify(modulesCfg.DEFAULT_CONFIG));
-  assert.equal(def.modules.chinese.enabled, false, '默认不得暗中启用客户端汉化');
-  assert.equal(def.modules.chinese.language, 'en');
-  assert.equal(def.modules.chinese.brandTitle, 'english');
-  assert.equal(modulesCfg.normalizeBrandTitle('hidden'), 'hidden');
-  assert.equal(modulesCfg.normalizeBrandTitle('translated'), 'translated');
-  assert.equal(modulesCfg.normalizeBrandTitle('unknown-val'), 'english');
+  assert.equal('chinese' in def.modules, false, '不得再保留与 Prism 冲突的 chinese 配置');
+  assert.equal(def.modules.notificationI18n.enabled, true, '独立 macOS 通知汉化默认开启');
+  assert.equal(def.modules.notificationI18n.language, 'zh-CN');
 
-  // 运行时 DOM 品牌标题三态真实生效验证（通过 vm 加载 i18n-runtime.js）
-  const runtimeCode = fs.readFileSync(path.join(__dirname, '..', 'i18n', 'i18n-runtime.js'), 'utf8');
-  const testBrandMode = (mode, rawTitle) => {
-    const textNode = { nodeType: 3, nodeValue: rawTitle };
-    const parentEl = {
-      nodeType: 1,
-      tagName: 'DIV',
-      className: 'window-title',
-      attributes: [],
-      firstChild: textNode,
-      childNodes: [textNode],
-      closest: (sel) => String(sel || '').includes('.window-title'),
-      hasAttribute: () => false,
-      getAttribute: () => null,
-      setAttribute: () => {}
-    };
-    textNode.parentElement = parentEl;
-    textNode.parentNode = parentEl;
-    const sandbox = {
-      __AGY_I18N_CONFIG__: { enabled: true, language: 'zh-CN', brandTitle: mode },
-      __AGY_I18N_DICT__: { exact: { Settings: '设置' }, patterns: [] },
-      window: null,
-      document: { addEventListener: () => {} },
-      setTimeout,
-      clearTimeout
-    };
-    sandbox.window = sandbox;
-    vm.runInNewContext(runtimeCode, sandbox);
-    sandbox.__AGY_CREATE_ENGINE__(sandbox.__AGY_I18N_DICT__);
-    sandbox.__AGY_TRANSLATE_EL__(parentEl);
-    return textNode.nodeValue;
-  };
-
-  assert.equal(testBrandMode('english', 'Antigravity'), 'Antigravity');
-  assert.equal(testBrandMode('hidden', 'Antigravity'), '');
-  assert.equal(testBrandMode('translated', 'Antigravity'), '反重力');
-  // 严格限定只控制左上角独立品牌文字，复合标题与其他文本绝不顺带改写
-  assert.equal(testBrandMode('hidden', 'Workspace - Antigravity'), 'Workspace - Antigravity');
-  assert.equal(testBrandMode('translated', 'Workspace - Antigravity'), 'Workspace - Antigravity');
+  const notifRt = require('../src/runtime/macos-notification-i18n');
+  assert.equal(notifRt.translateNotificationTitle('Action requires your attention'), '需要您的操作');
+  assert.equal(notifRt.translateNotificationBody('Agent finished.'), '智能体已完成');
 });
 
 test('安全隔离回归：测试下缺失 targets 或误传单数字段时绝对禁止探测/写入真实客户端', () => {

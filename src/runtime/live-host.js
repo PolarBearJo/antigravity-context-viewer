@@ -77,51 +77,16 @@ const liveBootProxySnapshot = (() => {
   };
 })();
 
-const liveBootChineseSnapshots = new Map();
-
-function hasLiveCdpChineseAssets() {
+function hasLiveNotificationI18nAsset() {
   if (process.platform !== 'darwin') return false;
-  if (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') return false;
-  const dirs = [
-    path.resolve(__dirname, '..', '..', 'i18n'),
-    path.join(os.homedir(), '.local', 'share', 'antigravity-context-viewer', 'i18n'),
-    path.join(getStateDir(), 'i18n')
+  const candidates = [
+    path.resolve(__dirname, 'macos-notification-i18n.js'),
+    path.join(getStateDir(), 'live-runtime', 'src', 'runtime', 'macos-notification-i18n.js')
   ];
-  return dirs.some(d => fs.existsSync(path.join(d, 'zh-CN.json')) && fs.existsSync(path.join(d, 'i18n-runtime.js')));
+  return candidates.some(p => fs.existsSync(p));
 }
 
-function resolveLiveBootChineseSnapshot(customAsarPath = null) {
-  const key = `${String(process.env.AG_METER_STATE_DIR || '__default__')}|${String(customAsarPath || '__auto__')}`;
-  if (liveBootChineseSnapshots.has(key)) return liveBootChineseSnapshots.get(key);
-  let snap = { enabled: false, language: 'en' };
-  try {
-    const { isIsolatedTestPath } = require('../installer/asar-engine');
-    const inIsolatedEnv = Boolean(
-      process.env.AG_METER_TEST_MODE === '1' ||
-      isIsolatedTestPath(process.env.APPDATA) ||
-      isIsolatedTestPath(process.env.AG_METER_STATE_DIR)
-    );
-    if (inIsolatedEnv && !customAsarPath) {
-      liveBootChineseSnapshots.set(key, snap);
-      return snap;
-    }
-    const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
-    const cfg = loadModulesConfig();
-    const disk = inspectDiskModules(customAsarPath || null);
-    const ch = cfg?.modules?.chinese || {};
-    const diskReady = (disk.chineseReady !== undefined ? Boolean(disk.chineseReady) : Boolean(disk.chinese)) || hasLiveCdpChineseAssets();
-    const active = Boolean(ch.enabled && String(ch.language || '').toLowerCase() !== 'en' && diskReady);
-    snap = {
-      enabled: active,
-      language: String(ch.language || (ch.enabled ? 'zh-CN' : 'en'))
-    };
-  } catch { }
-  liveBootChineseSnapshots.set(key, snap);
-  return snap;
-}
-try { resolveLiveBootChineseSnapshot(); } catch { }
-
-function buildLiveRuntimeModulesMeta(cfg, customAsarPath = null) {
+function buildLiveRuntimeModulesMeta(cfg) {
   const diskProxy = cfg?.modules?.proxy || {};
   const diskEnabled = Boolean(diskProxy.enabled);
   const diskUrl = normalizeProxyUrl(diskProxy.proxyUrl || '');
@@ -131,18 +96,16 @@ function buildLiveRuntimeModulesMeta(cfg, customAsarPath = null) {
   const runtimeBypass = normalizeBypassListForCompare(liveBootProxySnapshot.bypassList || '');
   const proxyNeedsRestart = runtimeEnabled !== diskEnabled ||
     (diskEnabled && runtimeEnabled && (diskUrl !== runtimeUrl || diskBypass !== runtimeBypass));
-  const bootZh = resolveLiveBootChineseSnapshot(customAsarPath);
-  const diskCh = cfg?.modules?.chinese || {};
-  const diskZhActive = Boolean(diskCh.enabled && String(diskCh.language || '').toLowerCase() !== 'en');
+  const notifCfg = cfg?.modules?.notificationI18n || {};
+  const notificationI18nEnabled = notifCfg.enabled !== false;
   return {
     injectedAtStartup: Boolean(liveBootProxySnapshot.injectedAtStartup),
     proxyActive: runtimeEnabled,
     runtimeProxyUrl: redactProxyUrl(runtimeUrl) || null,
     runtimeBypassList: typeof liveBootProxySnapshot.bypassList === 'string' ? liveBootProxySnapshot.bypassList : null,
     proxyNeedsRestart,
-    chineseActive: Boolean(bootZh.enabled),
-    chineseBootLanguage: bootZh.language,
-    chineseNeedsRestart: diskZhActive !== Boolean(bootZh.enabled)
+    notificationI18nEnabled,
+    notificationI18nReady: hasLiveNotificationI18nAsset()
   };
 }
 
@@ -178,7 +141,6 @@ const ALLOWED_ROUTES = [
   '/apply-update',
   '/accounts-overview',
   '/accounts-action',
-  '/predict-next-prompt',
   '/sync-pricing',
   '/open-dashboard-browser',
   '/shutdown',
@@ -485,7 +447,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
             ok: true,
             data: cfg,
             disk: inspectDiskModules(safeAsar),
-            runtime: buildLiveRuntimeModulesMeta(cfg, safeAsar),
+            runtime: buildLiveRuntimeModulesMeta(cfg),
             configCorrupted: Boolean(cfg.__configCorrupted),
             configError: cfg.__configError || null,
             corruptedConfigPath: cfg.__corruptedConfigPath || null
@@ -493,7 +455,7 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           return;
         }
         if (req.url === '/toggle-module') {
-          const { loadModulesConfig, saveModulesConfig, inspectDiskModules, normalizeBrandTitle, normalizeClientLanguage } = require('./modules-config');
+          const { loadModulesConfig, saveModulesConfig, inspectDiskModules } = require('./modules-config');
           const cfg = loadModulesConfig();
           const mod = request?.name;
           if (!cfg.modules[mod]) {
@@ -505,14 +467,32 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
           const targetEnable = Boolean(request?.enable);
           const safeAsar = sanitizeLiveOptionalPath(extra.asarPath);
           const disk = inspectDiskModules(safeAsar);
-          const hasDiskCapability = mod === 'chinese'
-            ? (Boolean(disk.chineseReady) || hasLiveCdpChineseAssets())
-            : (mod === 'proxy' ? Boolean(disk.proxyReady) : Boolean(disk.meterReady));
+
+          if (mod === 'notificationI18n') {
+            cfg.modules.notificationI18n = {
+              enabled: targetEnable,
+              language: targetEnable ? 'zh-CN' : 'en',
+              lastUpdated: new Date().toISOString()
+            };
+            saveModulesConfig(cfg);
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              ok: true,
+              status: 'config_toggled',
+              data: cfg,
+              disk,
+              runtime: buildLiveRuntimeModulesMeta(cfg),
+              restartRequired: false
+            }));
+            return;
+          }
+
+          const hasDiskCapability = mod === 'proxy' ? Boolean(disk.proxyReady) : Boolean(disk.meterReady);
 
           // 在热挂载模式或未持久化注入下尝试开启未注入模块时，给出可执行的外部补装指引，不假报切换成功
           if (targetEnable && !hasDiskCapability) {
-            const modLabel = mod === 'chinese' ? '汉化' : (mod === 'proxy' ? '免 TUN 代理' : '核心监控');
-            const subCmd = mod === 'proxy' ? 'proxy:enable' : (mod === 'chinese' ? 'chinese:enable' : 'install');
+            const modLabel = mod === 'proxy' ? '免 TUN 代理' : '核心监控';
+            const subCmd = mod === 'proxy' ? 'proxy:enable' : 'install';
             const cmdHint = process.platform === 'win32'
               ? `在插件目录打开终端运行 install.bat 或 node cli.js ${subCmd}`
               : `在插件目录打开终端运行 node cli.js ${subCmd}`;
@@ -522,57 +502,38 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
               status: 'install_failed',
               data: cfg,
               disk,
-              runtime: buildLiveRuntimeModulesMeta(cfg, safeAsar),
+              runtime: buildLiveRuntimeModulesMeta(cfg),
               error: `当前客户端磁盘 ASAR 未注入${modLabel}组件（或组件不完整）。请先彻底退出 Antigravity（包含系统托盘），再${cmdHint} 完成持久化注入。`,
               restartRequired: false
             }));
             return;
           }
 
-          // 在写盘更改前先确保本生命周期启动汉化快照已捕获
-          resolveLiveBootChineseSnapshot(safeAsar);
-          const prevChineseEnabled = Boolean(cfg.modules.chinese?.enabled);
-          const prevChineseLang = cfg.modules.chinese?.language || (prevChineseEnabled ? 'zh-CN' : 'en');
-          if (mod === 'chinese') {
-            const nextLang = normalizeClientLanguage(extra.language, targetEnable);
-            cfg.modules.chinese.language = nextLang;
-            cfg.modules.chinese.enabled = nextLang === 'zh-CN';
-            if (extra.brandTitle !== undefined) cfg.modules.chinese.brandTitle = normalizeBrandTitle(extra.brandTitle);
-            cfg.modules.chinese.lastUpdated = new Date().toISOString();
-          } else {
-            if (mod === 'proxy' && extra.proxyUrl !== undefined) {
-              const check = parseAndValidateProxyUrl(extra.proxyUrl);
-              if (!check.ok) {
-                res.setHeader('Content-Type', 'application/json');
-                res.end(JSON.stringify({
-                  ok: false,
-                  status: 'invalid_config',
-                  error: check.error,
-                  data: cfg,
-                  runtime: buildLiveRuntimeModulesMeta(cfg, safeAsar)
-                }));
-                return;
-              }
-              cfg.modules.proxy.proxyUrl = check.value;
+          if (mod === 'proxy' && extra.proxyUrl !== undefined) {
+            const check = parseAndValidateProxyUrl(extra.proxyUrl);
+            if (!check.ok) {
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({
+                ok: false,
+                status: 'invalid_config',
+                error: check.error,
+                data: cfg,
+                runtime: buildLiveRuntimeModulesMeta(cfg)
+              }));
+              return;
             }
-            cfg.modules[mod].enabled = targetEnable;
-            if (mod === 'proxy') {
-              if (typeof extra.bypassList === 'string') {
-                cfg.modules.proxy.bypassList = extra.bypassList.trim();
-              }
-              cfg.modules.proxy.lastUpdated = new Date().toISOString();
+            cfg.modules.proxy.proxyUrl = check.value;
+          }
+          cfg.modules[mod].enabled = targetEnable;
+          if (mod === 'proxy') {
+            if (typeof extra.bypassList === 'string') {
+              cfg.modules.proxy.bypassList = extra.bypassList.trim();
             }
+            cfg.modules.proxy.lastUpdated = new Date().toISOString();
           }
           saveModulesConfig(cfg);
-          const runtime = buildLiveRuntimeModulesMeta(cfg, safeAsar);
-          const langChanged = mod === 'chinese' && (
-            Boolean(cfg.modules.chinese.enabled) !== prevChineseEnabled ||
-            cfg.modules.chinese.language !== prevChineseLang
-          );
-          const brandOnlyUpdate = mod === 'chinese' && extra.brandTitle !== undefined && !langChanged;
-          const restartRequired = mod === 'proxy'
-            ? Boolean(runtime.proxyNeedsRestart)
-            : (brandOnlyUpdate ? false : Boolean(runtime.chineseNeedsRestart));
+          const runtime = buildLiveRuntimeModulesMeta(cfg);
+          const restartRequired = mod === 'proxy' ? Boolean(runtime.proxyNeedsRestart) : false;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
             ok: true,
@@ -829,32 +790,6 @@ function createLiveRequestHandler({ api, secret, getAllowedOrigins = null, onShu
               backendSource: 'live-host'
             }
           }));
-          return;
-        }
-        if (req.url === '/predict-next-prompt') {
-          const settings = getPluginSettings();
-          if (settings.nextPromptEnabled !== true) {
-            res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ ok: true, abstained: true, suggestion: '', reason: 'feature_disabled', requestCount: 0 }));
-            return;
-          }
-          const { predictNextPromptAsync } = require('../core/meter-next-prompt');
-          const safeInput = {
-            cascadeId: typeof request?.cascadeId === 'string' ? request.cascadeId : undefined,
-            turnId: typeof request?.turnId === 'string' ? request.turnId : undefined,
-            language: typeof request?.language === 'string' ? request.language : undefined,
-            turns: Array.isArray(request?.turns) ? request.turns : [],
-            preferences: Array.isArray(request?.preferences) ? request.preferences : [],
-            verificationEvidence: typeof request?.verificationEvidence === 'string' ? request.verificationEvidence : undefined,
-            taskMarkdown: typeof request?.taskMarkdown === 'string' ? request.taskMarkdown : undefined
-          };
-          const predRes = await predictNextPromptAsync(safeInput, {
-            origin: effectiveOrigin,
-            model: typeof request?.model === 'string' && request.model.trim() ? request.model.trim() : undefined,
-            allowGetModelResponseFallback: request?.allowGetModelResponseFallback === true
-          });
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ...predRes, backendVersion: PROJECT_VERSION, backendSource: 'live-host' }));
           return;
         }
         const data = await collect(effectiveOrigin, request.id, { force: request.force === true });

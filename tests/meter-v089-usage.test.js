@@ -1554,10 +1554,10 @@ test('加固回归：0 字节新建 .db 安全跳过不建锁 + 超过 200 条�
   }
 });
 
-test('输入栏状态条与 5 行卡片：三组信息、精确千分位、缓存命中率公式、三语与 ELV-64 商城避让', async () => {
+test('输入栏状态条已下线，顶栏看板/三语/ELV-64 商城避让与快捷隐藏顶栏保留完整', async () => {
   const h = createV089DomSandbox();
   try {
-    // 1. 注入 5 轮 83 步调用数据，未缓存 144,035，缓存读取 12,306,944，输出 85,595，速度 213 tok/s，上下文 22%
+    // 1. 注入 5 轮 83 步调用数据并验证顶部上下文/会话与商城避让逻辑
     const totalInp = 144035;
     const cacheRead = 12306944;
     const outp = 85595;
@@ -1570,58 +1570,24 @@ test('输入栏状态条与 5 行卡片：三组信息、精确千分位、缓�
         outputTokens: Math.floor(outp / 83)
       });
     }
-    // 补齐余数
     calls[0].inputTokens += (totalInp - Math.floor(totalInp / 83) * 83);
     calls[0].cacheReadTokens += (cacheRead - Math.floor(cacheRead / 83) * 83);
     calls[0].outputTokens += (outp - Math.floor(outp / 83) * 83);
 
     h.api.setComposerStateForTest({
+      route: '/c/11111111-1111-1111-1111-111111111111',
       allTurns: [1, 2, 3, 4, 5],
       sessionCalls: calls,
       lastSpeedEval: { tps: 213, streamingTps: 213 },
-      sessionStats: { usedTokens: 44000, limitTokens: 200000 }
+      latest: { actual: 44000, budget: 200000 }
     });
+    assert.equal(h.elements.get('badge-pct-val').textContent, '22%');
 
-    let sb = h.api.getComposerStatusBarStateForTest();
-    assert.equal(sb.speedText, '5 轮 83 步 · 213 tok/s');
-    assert.equal(sb.tokensText, '12.5M · 缓存 99%');
-    assert.match(h.elements.get('csb-group-tokens').getAttribute('data-tooltip'), /会话缓存命中率 99%/);
-    assert.equal(h.elements.get('csb-group-tokens').title, '', '原生 title 必须清空以杜绝双气泡');
-    assert.equal(sb.contextText, '22%');
-    assert.equal(sb.cardTotal, '12,536,574 tok');
-    assert.equal(sb.cardHit, '99%');
-    assert.equal(sb.cardUncached, '144,035 tok');
-    assert.equal(sb.cardCached, '12,306,944 tok');
-    assert.equal(sb.cardOutput, '85,595 tok');
-
-    // 2. 切换英文验证：无汉字泄露
     await h.api.setPanelLanguage('en', { persist: false });
-    sb = h.api.getComposerStatusBarStateForTest();
-    assert.equal(sb.speedText, '5 turns 83 steps · 213 tok/s');
-    assert.equal(sb.tokensText, '12.5M · Cache 99%');
-    assert.doesNotMatch(sb.speedText, /[\u4e00-\u9fff]/);
-    assert.doesNotMatch(sb.tokensText, /[\u4e00-\u9fff]/);
-
-    // 3. 切换繁体验证
+    assert.doesNotMatch(h.elements.get('badge-speed').textContent || '', /[\u4e00-\u9fff]/);
     await h.api.setPanelLanguage('zh-TW', { persist: false });
-    sb = h.api.getComposerStatusBarStateForTest();
-    assert.equal(sb.speedText, '5 輪 83 步 · 213 tok/s');
-    assert.equal(sb.tokensText, '12.5M · 快取 99%');
 
-    // 4. 零分母（纯输出无输入）与 0% 命中率严格区分
-    h.api.setComposerStateForTest({
-      sessionCalls: [{ inputTokens: 0, cacheReadTokens: 0, outputTokens: 500 }]
-    });
-    sb = h.api.getComposerStatusBarStateForTest();
-    assert.equal(sb.cardHit, '—', '总输入为 0 时缓存命中率应显示 —');
-
-    h.api.setComposerStateForTest({
-      sessionCalls: [{ inputTokens: 1000, cacheReadTokens: 0, outputTokens: 200 }]
-    });
-    sb = h.api.getComposerStatusBarStateForTest();
-    assert.equal(sb.cardHit, '0%', '总输入 > 0 且缓存为 0 时应确认显示 0%');
-
-    // 5. Linear ELV-64 商城避让：会话中打开面板 -> 路由切至商城自动收起 -> 商城内切换保持关闭 -> 返回会话可手动唤起
+    // 2. Linear ELV-64 商城避让：会话中打开面板 -> 路由切至商城自动收起 -> 商城内切换保持关闭 -> 返回会话可手动唤起
     await h.api.setPanelLanguage('zh-CN', { persist: false });
     h.elements.get('badge-tokens').click();
     assert.equal(h.elements.get('panel-tokens').hidden, false, '点击顶栏应能打开 Token 看板');
@@ -1642,13 +1608,13 @@ test('输入栏状态条与 5 行卡片：三组信息、精确千分位、缓�
     h.elements.get('badge-tokens').click();
     assert.equal(h.elements.get('panel-tokens').hidden, false, '返回会话后手动点击顶栏应能正常唤起面板');
 
-    // 6. 顶栏快捷配置与返回会话
+    // 3. 顶栏快捷配置与返回会话
     h.elements.get('btn-quick-settings').click();
     assert.equal(h.elements.get('pane-ctx-settings').hidden, false, '点击顶栏配置按钮应直接进入配置页');
     h.elements.get('btn-settings-back').click();
     assert.equal(h.elements.get('pane-ctx-settings').hidden, true, '点击返回按钮应切回会话概览');
 
-    // 7. 隐藏顶栏开关
+    // 4. 隐藏顶栏开关
     const chkHide = h.elements.get('chk-hide-topbar');
     chkHide.checked = true;
     chkHide.click();
@@ -1661,118 +1627,10 @@ test('输入栏状态条与 5 行卡片：三组信息、精确千分位、缓�
   }
 });
 
-test('输入栏状态条与 5 行悬停卡：单色线性 SVG 图标、动态圆环与点击入口验证', async () => {
-  const h = createV089DomSandbox();
-  try {
-    // 1. 验证单色线性 SVG 图标与无 emoji 残留
-    const csbBar = h.elements.get('composer-status-bar');
-    assert.ok(csbBar, '输入框状态条容器应存在');
-    const csbHtml = csbBar.innerHTML || '';
-    assert.doesNotMatch(csbHtml, /[⏱🛢◔]/, '状态条中严禁出现粗糙 emoji 字符');
-
-    // 2. 动态圆环进度断言
-    h.api.setComposerStateForTest({
-      allTurns: [1, 2],
-      sessionCalls: [{ inputTokens: 500, cacheReadTokens: 500, outputTokens: 100 }],
-      lastSpeedEval: { tps: 120 },
-      sessionStats: { usedTokens: 50000, limitTokens: 100000 }
-    });
-    const circleEl = h.elements.get('csb-context-circle');
-    if (circleEl) {
-      assert.ok(circleEl.style.strokeDashoffset, '50% 进度时上下文圆环应有动态 strokeDashoffset');
-      assert.equal(circleEl.style.strokeDashoffset, '26.7', '50% 时 offset 应为周长的一半 26.7');
-    }
-
-    // 3. 点击入口与悬停卡
-    const csbTokens = h.elements.get('csb-group-tokens');
-    const tflCard = h.elements.get('csb-card-tokens');
-    if (csbTokens && tflCard) {
-      if (typeof csbTokens.trigger === 'function') {
-        csbTokens.trigger('mouseenter');
-      } else {
-        csbTokens.dispatchEvent?.({ type: 'mouseenter' });
-      }
-      assert.equal(tflCard.hidden, false, '悬停在 Token 胶囊上时五行卡片应显示');
-      if (typeof csbTokens.trigger === 'function') {
-        csbTokens.trigger('mouseleave');
-      } else {
-        csbTokens.dispatchEvent?.({ type: 'mouseleave' });
-      }
-      assert.equal(tflCard.hidden, true, '移开时五行卡片应隐藏');
-    }
-
-    if (csbTokens) {
-      csbTokens.click();
-      assert.equal(h.elements.get('panel-tokens').hidden, false, '点击 Token 胶囊应打开 Token 看板');
-    }
-  } finally {
-    h.api.dispose();
-  }
-});
-
-test('输入框下方摘要与工具栏按钮独立挂载', async () => {
-  const h = createV089DomSandbox();
-  try {
-    const csbBar = h.elements.get('composer-status-bar');
-    assert.ok(csbBar, '状态条应存在');
-
-    // 模拟原生平铺工具栏：[+], [modelBtn], [permissionBtn (极速)], [micBtn], [sendBtn]
-    const bar = {
-      children: [],
-      style: {},
-      contains(target) { return this.children.includes(target); },
-      insertBefore(node, ref) {
-        const idx = this.children.indexOf(ref);
-        if (idx !== -1) {
-          const oldIdx = this.children.indexOf(node);
-          if (oldIdx !== -1) this.children.splice(oldIdx, 1);
-          this.children.splice(idx, 0, node);
-          node.parentElement = this;
-          node.nextElementSibling = ref;
-        } else {
-          this.appendChild(node);
-        }
-      },
-      appendChild(node) {
-        const oldIdx = this.children.indexOf(node);
-        if (oldIdx !== -1) this.children.splice(oldIdx, 1);
-        this.children.push(node);
-        node.parentElement = this;
-        node.nextElementSibling = null;
-      }
-    };
-
-    const addBtn = { parentElement: bar, textContent: '+', getAttribute: () => null, querySelector: () => null };
-    const modelBtn = { parentElement: bar, textContent: 'Claude 3.7 Sonnet', getAttribute: (k) => k === 'aria-label' ? 'Claude 3.7 Sonnet' : null, querySelector: () => null };
-    const permBtn = { parentElement: bar, textContent: '极速', getAttribute: (k) => k === 'aria-label' ? '极速' : null, querySelector: () => null };
-    const micBtn = { parentElement: bar, textContent: '', getAttribute: (k) => k === 'aria-label' ? 'mic' : null, querySelector: () => null };
-    const sendBtn = { parentElement: bar, textContent: '', getAttribute: (k) => k === 'aria-label' ? 'Send' : null, querySelector: () => null };
-
-    bar.children = [addBtn, modelBtn, permBtn, micBtn, sendBtn];
-
-    // 在沙箱 document 中挂载查询
-    h.sandbox.document.querySelector = (sel) => {
-      if (/send/i.test(sel)) return sendBtn;
-      if (/mic/i.test(sel)) return micBtn;
-      return null;
-    };
-    h.sandbox.document.querySelectorAll = (sel) => {
-      if (sel === 'button') return bar.children;
-      return [];
-    };
-
-    const composer = { after(node) { this.nextElementSibling = node; } };
-    bar.closest = selector => selector === 'form' ? composer : null;
-    h.api.setComposerQuotaSummaryEnabledForTest(true);
-    h.api.ensureComposerStatusBarMountedForTest();
-    assert.equal(composer.nextElementSibling, csbBar);
-    assert.ok(!bar.children.includes(csbBar));
-    bar.children = [addBtn, modelBtn, micBtn, sendBtn];
-    h.api.ensureComposerStatusBarMountedForTest();
-    assert.equal(composer.nextElementSibling, csbBar);
-  } finally {
-    h.api.dispose();
-  }
+test('伴侣精简契约：template 与 renderer 不再渲染 #composer-status-bar 重叠底栏', () => {
+  assert.equal(typeof createV089DomSandbox, 'function');
+  assert.doesNotMatch(RENDERER_SOURCE, /ensureComposerStatusBarMounted/);
+  assert.doesNotMatch(RENDERER_SOURCE, /id="composer-status-bar"/);
 });
 
 test('6. 请求来源图标：使用本项目原创内联矢量 SVG、无第三方 PNG 品牌资产或 exe 提取逻辑、透明等比渲染', () => {

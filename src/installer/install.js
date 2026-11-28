@@ -24,7 +24,6 @@ const {
   generateProxyUtilsCode,
   generateMeterUtilsCode,
   generateMeterPreloadCode,
-  generateChinesePreloadCode,
   cleanUtilsSource,
   cleanPreloadSource,
   injectWindowLoadHook,
@@ -204,32 +203,32 @@ async function tryHotInjectDetailed(options = {}) {
 
     let cachedSettings = null;
     let cachedHistory = null;
-    let cachedChineseConfig = null;
+    let cachedNotificationI18n = { enabled: true, language: 'zh-CN' };
     try {
       const { collectTokenHistoryAsync, getPluginSettings } = require('../core/meter-collector');
       const { loadModulesConfig } = require('../runtime/modules-config');
       const settingsSnap = getPluginSettings({ agDir: stateDir });
       if (settingsSnap && settingsSnap.ok) cachedSettings = settingsSnap;
       const modCfg = loadModulesConfig({ stateDir });
-      if (modCfg?.modules?.chinese) cachedChineseConfig = modCfg.modules.chinese;
+      if (modCfg?.modules?.notificationI18n) {
+        cachedNotificationI18n = {
+          enabled: modCfg.modules.notificationI18n.enabled !== false,
+          language: modCfg.modules.notificationI18n.enabled !== false ? 'zh-CN' : 'en'
+        };
+      }
       const historyData = await collectTokenHistoryAsync({ force: true });
       if (historyData && !historyData.loading) cachedHistory = historyData;
     } catch { }
 
-    let chineseI18nConfig = null;
-    let chineseBundle = null;
-    if (cachedChineseConfig && cachedChineseConfig.enabled === true && String(cachedChineseConfig.language || '').toLowerCase() !== 'en') {
-      const dictPath = [path.join(ROOT_DIR, 'i18n', 'zh-CN.json'), path.join(stateDir, 'i18n', 'zh-CN.json')].find(p => fs.existsSync(p));
-      const rtPath = [path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'), path.join(stateDir, 'i18n', 'i18n-runtime.js')].find(p => fs.existsSync(p));
-      if (dictPath && rtPath) {
-        chineseI18nConfig = {
-          enabled: true,
-          language: cachedChineseConfig.language || 'zh-CN',
-          brandTitle: cachedChineseConfig.brandTitle || 'english'
-        };
-        const dictRaw = fs.readFileSync(dictPath, 'utf8').trim();
-        const rtRaw = fs.readFileSync(rtPath, 'utf8');
-        chineseBundle = `(function(){try{var _c=${JSON.stringify(chineseI18nConfig)};window.__AGY_I18N_CONFIG__=_c;globalThis.__AGY_I18N_CONFIG__=_c;if(window.__AGY_I18N_INITIALIZED__&&window.__AGY_I18N_NOTIFICATION_HOOKED__){if(typeof window.__AGY_RUN_FULL_SCAN__==="function")window.__AGY_RUN_FULL_SCAN__();return;}if(!window.__AGY_I18N_DATA__){var _d=${dictRaw};window.__AGY_I18N_DATA__=_d;globalThis.__AGY_I18N_DATA__=_d;}\n${rtRaw}\n}catch(e){if(typeof console!=="undefined"&&console.warn)console.warn("[AGY-i18n-CDP]",e);}})();`;
+    let notificationI18nBundle = null;
+    if (cachedNotificationI18n.enabled !== false && process.platform === 'darwin') {
+      const notifPath = [
+        path.join(ROOT_DIR, 'src', 'runtime', 'macos-notification-i18n.js'),
+        path.join(stateDir, 'live-runtime', 'src', 'runtime', 'macos-notification-i18n.js')
+      ].find(p => fs.existsSync(p));
+      if (notifPath) {
+        const notifRaw = fs.readFileSync(notifPath, 'utf8');
+        notificationI18nBundle = `(function(){try{var _c=${JSON.stringify(cachedNotificationI18n)};window.__AGY_NOTIFICATION_I18N_CONFIG__=_c;globalThis.__AGY_NOTIFICATION_I18N_CONFIG__=_c;if(window.__AGY_NOTIFICATION_I18N_HOOKED__){return;}\n${notifRaw}\n}catch(e){if(typeof console!=="undefined"&&console.warn)console.warn("[AGY-notif-i18n-CDP]",e);}})();`;
       }
     }
 
@@ -271,9 +270,7 @@ async function tryHotInjectDetailed(options = {}) {
         if (cachedSettings) {
           await evalExpr('window.__AGContextMeterSettings=' + JSON.stringify(cachedSettings));
         }
-        if (cachedChineseConfig) {
-          await evalExpr('window.__AGY_CHINESE_CONFIG__=' + JSON.stringify(cachedChineseConfig));
-        }
+        await evalExpr('window.__AGY_NOTIFICATION_I18N_CONFIG__=globalThis.__AGY_NOTIFICATION_I18N_CONFIG__=' + JSON.stringify(cachedNotificationI18n) + ';');
         if (cachedHistory) {
           await evalExpr('window.__AGContextMeterHistory=' + JSON.stringify(cachedHistory));
         }
@@ -282,18 +279,17 @@ async function tryHotInjectDetailed(options = {}) {
         if (evalRes && !evalRes.exceptionDetails) {
           winEntry.injected = true;
           report.injectedCount++;
-          if (chineseBundle) {
+          if (notificationI18nBundle) {
             try {
-              const i18nReady = await cdpClient.evaluateValue('Boolean(window.__AGY_I18N_INITIALIZED__ && window.__AGY_I18N_NOTIFICATION_HOOKED__)', { timeoutMs: 2500 }).catch(() => false);
-              if (!i18nReady) {
-                const i18nRes = await evalExpr(chineseBundle, 12000);
-                winEntry.chineseInjected = Boolean(i18nRes && !i18nRes.exceptionDetails);
+              const notifReady = await cdpClient.evaluateValue('Boolean(window.__AGY_NOTIFICATION_I18N_HOOKED__)', { timeoutMs: 2500 }).catch(() => false);
+              if (!notifReady) {
+                const notifRes = await evalExpr(notificationI18nBundle, 8000);
+                winEntry.notificationI18nInjected = Boolean(notifRes && !notifRes.exceptionDetails);
               } else {
-                await evalExpr(`window.__AGY_I18N_CONFIG__=globalThis.__AGY_I18N_CONFIG__=${JSON.stringify(chineseI18nConfig)};`, 2500);
-                winEntry.chineseInjected = true;
+                winEntry.notificationI18nInjected = true;
               }
-            } catch (i18nErr) {
-              winEntry.chineseError = i18nErr?.message || String(i18nErr);
+            } catch (notifErr) {
+              winEntry.notificationI18nError = notifErr?.message || String(notifErr);
             }
           }
           try {
@@ -530,21 +526,8 @@ async function install(options = {}) {
     const modulesConfig = loadModulesConfig({ stateDir });
     if (options.modules) {
       if (options.modules.meter) Object.assign(modulesConfig.modules.meter, options.modules.meter);
-      if (options.modules.chinese) {
-        Object.assign(modulesConfig.modules.chinese, options.modules.chinese);
-        if (options.modules.chinese.language === undefined && typeof options.modules.chinese.enabled === 'boolean') {
-          modulesConfig.modules.chinese.language = options.modules.chinese.enabled ? 'zh-CN' : 'en';
-        }
-      }
+      if (options.modules.notificationI18n) Object.assign(modulesConfig.modules.notificationI18n, options.modules.notificationI18n);
       if (options.modules.proxy) Object.assign(modulesConfig.modules.proxy, options.modules.proxy);
-    }
-    if (process.argv.includes('--enable-chinese')) {
-      modulesConfig.modules.chinese.enabled = true;
-      modulesConfig.modules.chinese.language = 'zh-CN';
-    }
-    if (process.argv.includes('--disable-chinese')) {
-      modulesConfig.modules.chinese.enabled = false;
-      modulesConfig.modules.chinese.language = 'en';
     }
     if (process.argv.includes('--enable-proxy')) modulesConfig.modules.proxy.enabled = true;
     if (process.argv.includes('--disable-proxy')) modulesConfig.modules.proxy.enabled = false;
@@ -640,41 +623,6 @@ async function install(options = {}) {
         finalPreload += generateMeterPreloadCode();
       }
 
-      // 模块 C: Chinese (桌面端界面汉化组件注入)
-      const shouldInjectChinese = !isPureMeterOnly && (modulesConfig.modules.chinese.enabled ||
-        modulesConfig.modules.chinese.brandTitle !== 'english' || options.injectChinese === true);
-      if (shouldInjectChinese) {
-        const homeDir = os.homedir();
-        const localAppDir = process.platform === 'win32'
-          ? (process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local'))
-          : (process.platform === 'darwin'
-            ? path.join(homeDir, 'Library', 'Application Support')
-            : path.join(homeDir, '.local', 'state'));
-        const dictCandidates = [
-          path.join(ROOT_DIR, 'i18n', 'zh-CN.json'),
-          path.join(ROOT_DIR, 'src', 'i18n', 'zh-CN.json'),
-          path.join(ROOT_DIR, 'dist', 'i18n', 'zh-CN.json'),
-          path.join(stateDir, 'i18n', 'zh-CN.json'),
-          path.join(localAppDir, 'AntigravityContextMeter', 'i18n', 'zh-CN.json')
-        ];
-        const runtimeCandidates = [
-          path.join(ROOT_DIR, 'i18n', 'i18n-runtime.js'),
-          path.join(ROOT_DIR, 'src', 'i18n', 'i18n-runtime.js'),
-          path.join(ROOT_DIR, 'dist', 'i18n', 'i18n-runtime.js'),
-          path.join(stateDir, 'i18n', 'i18n-runtime.js'),
-          path.join(localAppDir, 'AntigravityContextMeter', 'i18n', 'i18n-runtime.js')
-        ];
-        const dictP = dictCandidates.find(p => fs.existsSync(p));
-        const rtP = runtimeCandidates.find(p => fs.existsSync(p));
-        if (dictP && rtP) {
-          const dictContent = fs.readFileSync(dictP, 'utf8');
-          const runtimeContent = fs.readFileSync(rtP, 'utf8');
-          finalPreload += generateChinesePreloadCode(dictContent, runtimeContent);
-        } else {
-          throw new Error('未找到客户端汉化字典 (zh-CN.json) 或运行时脚本 (i18n-runtime.js)，拒绝在缺少必要资源时完成安装。');
-        }
-      }
-
       // 7. 写回前对最终 JavaScript 语法做严格校验断言
       if (!validateSyntax(finalUtils, 'dist/utils.js')) {
         throw new Error('注入后生成的 dist/utils.js 未通过 JavaScript 语法编译断言，中止写入以保护宿主安全。');
@@ -716,17 +664,6 @@ async function install(options = {}) {
       fs.writeFileSync(path.join(staging, 'dist', 'meter-main.js'), "'use strict';\nmodule.exports = require('./src/installer/meter-main');\n", 'utf8');
       fs.writeFileSync(path.join(staging, 'dist', 'modules-config.js'), "'use strict';\nmodule.exports = require('./src/runtime/modules-config');\n", 'utf8');
 
-      // 拷贝 i18n 资源文件至 ASAR 内部，确保运行中客户端可离线切换汉化
-      const i18nSrcDir = path.join(ROOT_DIR, 'i18n');
-      if (fs.existsSync(i18nSrcDir)) {
-        const i18nDstDir = path.join(staging, 'dist', 'i18n');
-        fs.mkdirSync(i18nDstDir, { recursive: true });
-        for (const item of ['zh-CN.json', 'i18n-runtime.js']) {
-          const itemP = path.join(i18nSrcDir, item);
-          if (fs.existsSync(itemP)) fs.copyFileSync(itemP, path.join(i18nDstDir, item));
-        }
-      }
-
       // 拷贝 Post-Compact Rehydration 恢复 Hook 脚本至 ASAR 内部，确保客户端面板可直接离线部署与校验
       const rehydrateSrcCandidates = [
         path.join(ROOT_DIR, 'rehydrate', 'rehydrate_after_compact.py'),
@@ -758,8 +695,6 @@ async function install(options = {}) {
         'dist/utils.js',
         'dist/preload.js',
         'dist/meter-manifest.json',
-        'dist/i18n/zh-CN.json',
-        'dist/i18n/i18n-runtime.js',
         'dist/rehydrate/rehydrate_after_compact.py',
         ...additions.map(f => 'dist/' + f)
       ].map(p => path.normalize(p));
@@ -774,7 +709,6 @@ async function install(options = {}) {
         if (!!before.unpacked !== !!after.unpacked) throw new Error(`Unpack flag changed: ${name}`);
         const isAllowed =
           allowedChanges.includes(name) ||
-          name.startsWith('dist' + path.sep + 'i18n' + path.sep) ||
           name.startsWith('dist' + path.sep + 'rehydrate' + path.sep) ||
           name.startsWith('dist' + path.sep + 'assets' + path.sep);
         if (!isAllowed) {

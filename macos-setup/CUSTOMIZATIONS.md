@@ -6,12 +6,24 @@
 
 ---
 
-## 基于上游 `v0.9.3` 的 6 项核心增强与修复
+## Obsidian Prism 协同与功能精简说明
 
-1. **免改盘 CDP 客户端简体中文化（[install.js](../src/installer/install.js)、[cli.js](../src/cli/cli.js)、[live-host.js](../src/runtime/live-host.js)、[i18n-runtime.js](../i18n/i18n-runtime.js)）**
-   - 将仓库内置 MIT 版简体中文词典（[i18n/zh-CN.json](../i18n/zh-CN.json)）与运行时（[i18n/i18n-runtime.js](../i18n/i18n-runtime.js)）接入 `watch` 的 CDP 热注入流程，窗口刷新或新开时幂等重注。
-   - `queryLiveWindow` 与 `runWatchDaemon` 联合探测 `window.__AGY_I18N_INITIALIZED__`（`chineseActive`）；`live-host.js` 放开 macOS 免改盘模式下的面板语言开关。
-   - 在渲染层通过 React 根容器 Fiber 幂等包裹 `services.core.notificationService.sendNotification`（并兜底代理 `window.Notification`），实时翻译发往 macOS 通知中心的 `Agent finished:`（→ `智能体已完成：`）、终端/URL/通用权限审批与智能体提问系统通知，完整保留对话标题、命令与 URL 原文，且支持已打开窗口热升级补装。
+为配合 **Obsidian Prism** 作为宿主主插件，本项目分支 `feat/prism-companion-slim` 已彻底移除与之重叠的四项功能，零冲突互补协同：
+
+- **已移除的重叠模块**：整页 DOM 汉化与品牌标题切换（`i18n/`、`src/i18n/`、`modules.chinese`、`brandTitle`、`clientLanguage`）、下一句预测（`meter-next-prompt.js`、`next-prompt.js`）、简化模型选择器清理逻辑、输入框底部状态栏及底栏径向菜单（`#composer-status-bar`、`#csb-*`、`radialBottombarEnabled`）。
+- **保留与强化能力**：
+  - 顶部栏默认极简圆环（`topbarMode: 'compact'`），完整保留面板展开、悬浮球与顶栏径向入口；
+  - **每轮回复尾部统计微徽标**（`showTurnFooterStats: true`），经独立 `#ag-turn-footer-host-styles` 样式注入与 Prism 和平共存；
+  - 独立零 DOM 扫描、零 `MutationObserver` 的系统通知中文化运行时 [macos-notification-i18n.js](../src/runtime/macos-notification-i18n.js)，绝不写入 `__AGY_I18N_INITIALIZED__` / `__AGY_I18N_CONFIG__` / `__AGY_I18N_DATA__`，避免触发 Prism Auto-Yield；
+  - 全套深层上下文/用量/成本/速率/热力图/时间线遥测、多账号 OAuth 池与自动切号、macOS 三档全局规则引擎、Post-Compact Rehydration 及 `agy` CLI 工具。
+
+---
+
+## 基于上游 `v0.9.3` 的核心增强与修复
+
+1. **独立 macOS 调度中心 / Web Notification 汉化运行时（[macos-notification-i18n.js](../src/runtime/macos-notification-i18n.js)、[install.js](../src/installer/install.js)、[cli.js](../src/cli/cli.js)、[live-host.js](../src/runtime/live-host.js)）**
+   - 在渲染层仅通过 React 根容器 Fiber 幂等包裹 `services.core.notificationService.sendNotification`（并兜底代理 `window.Notification`），实时翻译发往 macOS 通知中心的 `Agent finished:`（→ `智能体已完成：`）、终端/URL/通用权限审批与智能体提问系统通知，完整保留对话标题、命令与 URL 原文，不再执行全页 DOM 扫描，整页界面汉化完全交由 Obsidian Prism 处理。
+   - `queryLiveWindow` 仅探测 `window.__AGY_NOTIFICATION_I18N_HOOKED__`（`notificationI18nActive`）；`modules.json` 使用 `modules.notificationI18n` 开关，并在客户端设置页中提供独立热切换开关。
 2. **macOS `ShipIt` 自动更新重启后自动恢复挂载（[cli.js](../src/cli/cli.js)）**
    - 在 `runWatchDaemon` 中增加 `readMacAppBundleVersion` 与 `isMacShipItUpdating`，当检测到 `com.google.antigravity.ShipIt` 正在安装官方更新时暂停退出等待（最长 90s）。
    - 新版客户端以原生无 CDP 端口重开后，带 `--relaunch` 运行的守护进程等待窗口稳定，再自动切回 `--remote-debugging-port` 重新挂载看板与汉化。
@@ -21,16 +33,12 @@
 4. **修复独立 `live-host` 模式下 OAuth 登录添加账号 120 秒超时（[meter-accounts.js](../src/core/meter-accounts.js)）**
    - 在非 Electron 主进程环境（`live-host`）中调用 `require('electron').shell.openExternal` 会静默失败，导致授权链接无法在浏览器弹出。
    - 新增操作系统浏览器拉起兜底（macOS 调用 `/usr/bin/open` 打开 Google OAuth 链接）。
-5. **修复 `/predict-next-prompt` 路由白名单遗漏导致的 403 错误（[live-host.js](../src/runtime/live-host.js)）**
-   - 在 `ALLOWED_ROUTES` 中补充 `'/predict-next-prompt'`。
-6. **修复 Homebrew `agy` CLI 包装脚本误判（[meter-enhance.js](../src/installer/meter-enhance.js)、[meter-context-unlock.js](../src/installer/meter-context-unlock.js)）**
+5. **修复 Homebrew `agy` CLI 包装脚本误判（[meter-enhance.js](../src/installer/meter-enhance.js)、[meter-context-unlock.js](../src/installer/meter-context-unlock.js)）**
    - `/opt/homebrew/bin/agy` 为 bash 包装脚本而非直接的 Mach-O 二进制，上游扫描会将其报为 `partial_mismatch` / 解析失败。
    - 新增 Homebrew shell 包装脚本穿透解析，自动定位真实的 arm64 Mach-O 二进制路径。
-7. **macOS Python 路径稳定性与 Node 26 / 跨平台兼容性修复（[python-resolver.js](../src/core/python-resolver.js)、[update-engine.js](../src/core/update-engine.js)、[meter-rehydrate.js](../src/installer/meter-rehydrate.js)、[meter-cli-adapter.js](../src/cli/meter-cli-adapter.js)）**
-   - `resolvePython` 在非 Windows 平台优先选择 `/opt/homebrew/bin/python3` 等稳定路径，仅在无可用系统/Homebrew Python 时兜底使用 `~/.cache/codex-runtimes/...`。
-   - `meter-rehydrate` 非 Windows 下优先按 `PATH` 解析并在使用绝对路径时保留词法路径，避免将 Homebrew 符号链接解引至具体 `Cellar` 小版本目录。
-   - `requestGithubUrl` 代理隧道仅对域名设置 TLS `servername`，避免在 Node 24+/26 下对 IP 目标设置 SNI 触发 `ERR_INVALID_ARG_VALUE`。
-   - `buildCompatibleStatusLineCommand` 在 POSIX 平台兼容传入 Windows 盘符路径（`D:/...`），防止误拼接当前工作目录。
+7. **macOS Python 路径稳定性与 Node 26 / 跨平台兼容性修复**（同原第 7 项）
+   - `resolvePython`、[update-engine.js](../src/core/update-engine.js)、[meter-rehydrate.js](../src/installer/meter-rehydrate.js)、[meter-cli-adapter.js](../src/cli/meter-cli-adapter.js) 相关路径与代理 TLS 兼容性修复。
+6. （原第 7 项 Python 路径与 TLS 修复）[python-resolver.js](../src/core/python-resolver.js)、[update-engine.js](../src/core/update-engine.js)、[meter-rehydrate.js](../src/installer/meter-rehydrate.js)、[meter-cli-adapter.js](../src/cli/meter-cli-adapter.js) 相关兼容性修复。
 8. **修复非设置类 `[role="dialog"]`（归档会话 Toast）误挂载 `Context Meter` 导航项（[src/renderer/host-settings.js](../src/renderer/host-settings.js)）**
    - 收紧 `findHostSettingsTargets` 与 `findBrowserAnchorButton` 的弹窗与锚点校验：排除关闭按钮 `×` 与 Toast/状态通知弹窗，无显式设置标识时要求至少命中 2 个设置分类按钮，彻底避免将 `Context Meter` 插入归档会话 Toast 标题行造成文字竖排挤坏。
 9. **macOS 免改盘「回答与工具使用规则」三档全局规则切换（[global-rules.js](../src/core/global-rules.js)、[live-host.js](../src/runtime/live-host.js)、[main.js](../src/renderer/main.js)、[context-settings-ui.js](../src/renderer/context-settings-ui.js)）**

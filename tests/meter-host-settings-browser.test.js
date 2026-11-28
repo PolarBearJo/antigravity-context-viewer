@@ -990,11 +990,10 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     assert.equal(afterFirstClick.pageHidden, false, '首次点击必须立刻显示右侧 Context Meter 设置页');
     assert.equal(afterFirstClick.generalHidden, true, '激活后原生 General 必须隐藏');
 
-    // 3. 在 z-[5000] Settings 弹窗打开且 #root 为 inert 时，选择简体中文并点击「应用并重启」
+    // 3. 在 z-[5000] Settings 弹窗打开且 #root 为 inert 时，触发重启客户端确认流
     await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
-      sr.getElementById('ag-ns-btn-client-zh').click();
-      sr.getElementById('ag-ns-btn-apply-client-lang').click();
+      sr.getElementById('ag-hs-btn-restart-host').click();
     })()`);
     await waitForPageReady(cdp, `(() => {
       const mh = document.getElementById('ag-context-meter-modal-host');
@@ -1050,8 +1049,8 @@ test('v0.9.3 实机返工浏览器回归：VX外层包裹导航首点直达零�
     assert.equal(afterCancel.settingsStillOpen, true);
     assert.equal(afterCancel.restartCalls, 0);
 
-    // 再次点击「应用并重启」并真实鼠标点击「确认重启」-> 触发 restartHost
-    await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-btn-apply-client-lang').click();`);
+    // 再次触发重启确认并真实鼠标点击「确认重启」-> 触发 restartHost
+    await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-hs-btn-restart-host').click();`);
     await waitForPageReady(cdp, `Boolean(document.getElementById('ag-context-meter-modal-host')?.shadowRoot?.getElementById('global-restart-modal')?.open)`, 5000);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: modalHit.confirmX, y: modalHit.confirmY, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: modalHit.confirmX, y: modalHit.confirmY, button: 'left', clickCount: 1 });

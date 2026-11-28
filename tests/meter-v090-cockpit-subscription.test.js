@@ -582,7 +582,7 @@ test('v0.9.0 模块三: 六大深度分析模块与热力图选日联动', async
   });
   await h.flush();
   api.setSessionTimelineForTest?.(timelinePayload);
-  h.elements.get('csb-group-context').click();
+  api.toggle(true, 'context');
   api.setContextLatestForTest({ model: 'Gemini 4 Neon', actual: 20000, budget: 512000, percent: 3.9 });
 
   const m3 = api.getModule3WidgetsStateForTest();
@@ -765,7 +765,7 @@ test('v0.9.0 阶段 2: 会话总览状态行 data-usage-tier 6 档按档变色�
   // 1. 未知状态与初始占位
   assert.equal(summaryEl.getAttribute('data-usage-tier'), 'unknown');
   assert.equal(summaryEl.textContent, '—');
-  h.elements.get('csb-group-context').click();
+  api.toggle(true, 'context');
 
   // 2. 覆盖全部 10 个百分比节点及其档位映射
   const cases = [
@@ -842,83 +842,31 @@ test('v0.9.0 阶段 2: 会话总览状态行 data-usage-tier 6 档按档变色�
 });
 
 // ----------------------------------------------------------------------------
-// 7. 阶段 3 / 补充任务 A: 底栏四组按钮悬停浮卡居中(<=2px)与点击首帧直达二次点击关闭
+// 7. 阶段 3 / 补充任务 A: 顶栏入口点击直达与二次点击关闭（重叠底栏已移除）
 // ----------------------------------------------------------------------------
-test('v0.9.0 阶段 3 / 补充任务 A: 底栏四组按钮悬停浮卡居中(<=2px)与点击首帧直达二次点击关闭', async () => {
+test('v0.9.0 阶段 3 / 补充任务 A: 顶栏圆环入口直达看板与二次点击关闭（底栏重叠入口已下线）', async () => {
   const h = createDomHarness();
   const api = h.sandbox.__AGContextMeter;
 
-  const btnSpeed = h.elements.get('csb-group-speed');
-  const btnTokens = h.elements.get('csb-group-tokens');
-  const btnContext = h.elements.get('csb-group-context');
-  const btnQuota = h.elements.get('csb-group-quota');
+  const bCtx = h.elements.get('badge');
+  const bTokens = h.elements.get('badge-tokens');
+  const bQuota = h.elements.get('badge-quota');
+  assert.ok(bCtx && bTokens && bQuota, '顶栏入口按钮必须存在');
 
-  const cardSpeed = h.elements.get('csb-card-speed');
-  const cardTokens = h.elements.get('csb-card-tokens');
-  const cardContext = h.elements.get('csb-card-context');
-  const cardQuota = h.elements.get('csb-card-quota');
+  api.toggle(true, 'context');
+  assert.equal(h.elements.get('panel').hidden, false);
+  api.toggle(false);
+  assert.equal(h.elements.get('panel').hidden, true);
 
-  assert.ok(btnSpeed && btnTokens && btnContext && btnQuota, '四组底栏按钮必须完整存在');
-  assert.ok(cardSpeed && cardTokens && cardContext && cardQuota, '四组顶层悬停缩略卡必须完整存在');
+  bTokens.click();
+  assert.equal(h.elements.get('panel-tokens').hidden, false);
+  bTokens.click();
+  assert.equal(h.elements.get('panel-tokens').hidden, true);
 
-  // 1. 原生 title 必须清空以杜绝系统黑框双气泡
-  assert.equal(btnSpeed.title || '', '', '速度按钮 title 必须清空');
-  assert.equal(btnTokens.title || '', '', 'Token 按钮 title 必须清空');
-  assert.equal(btnContext.title || '', '', '上下文按钮 title 必须清空');
-  assert.equal(btnQuota.title || '', '', '额度按钮 title 必须清空');
-
-  // 2. 模拟按钮在正常视口位置 (left: 400, width: 80)，验证水平居中偏差 <= 2px
-  btnSpeed.getBoundingClientRect = () => ({ left: 400, top: 750, width: 80, height: 26, right: 480, bottom: 776 });
-  btnSpeed.trigger('mouseenter');
-  assert.equal(cardSpeed.hidden, false, '悬停速度项时浮卡必须可见');
-  const cardLeft = parseFloat(cardSpeed.style.left || cardSpeed.style.getPropertyValue('left') || '0');
-  const cardW = 228;
-  const idealCenter = 400 + 40; // 440
-  const actualCenter = cardLeft + cardW / 2;
-  const centerDiff = Math.abs(actualCenter - idealCenter);
-  assert.ok(centerDiff <= 2, `浮卡中心偏差必须 <= 2px，实际偏差: ${centerDiff}px`);
-
-  // 3. 移开鼠标立即收起
-  btnSpeed.trigger('mouseleave');
-  assert.equal(cardSpeed.hidden, true, '移开鼠标后浮卡必须立即隐藏');
-
-  // 4. 模拟在右边界靠边 (按钮靠右边界，理想中心会超出视口)，验证 clamp 留安全边距不遮挡右下角
-  const screenW = h.sandbox.window ? h.sandbox.window.innerWidth : 1440;
-  btnQuota.getBoundingClientRect = () => ({ left: screenW - 80, top: 750, width: 70, height: 26, right: screenW - 10, bottom: 776 });
-  btnQuota.trigger('mouseenter');
-  assert.equal(cardQuota.hidden, false, '悬停额度项时浮卡必须可见');
-  const clampedQuotaLeft = parseFloat(cardQuota.style.left || cardQuota.style.getPropertyValue('left') || '0');
-  assert.ok(clampedQuotaLeft + cardW <= screenW - 8, '浮卡右侧必须留有安全边界，严禁向右溢出');
-  assert.ok(clampedQuotaLeft >= 8, '浮卡左侧必须大于等于安全边距');
-  btnQuota.trigger('mouseleave');
-  assert.equal(cardQuota.hidden, true);
-
-  // 5. 点击直达与二次点击关闭
-  // (a) 速度项: 直达速度对比，再点关闭
-  btnSpeed.click();
-  assert.equal(h.elements.get('panel').hidden, false, '点击速度按钮打开面板');
-  assert.equal(h.elements.get('tab-ctx-speed').classList.contains('active'), true, '首帧直达速度对比');
-  btnSpeed.click();
-  assert.equal(h.elements.get('panel').hidden, true, '二次点击速度按钮关闭面板');
-
-  // (b) Token 项: 直达实时请求，再点关闭
-  btnTokens.click();
-  assert.equal(h.elements.get('panel-tokens').hidden, false, '点击 Token 按钮打开实时请求');
-  btnTokens.click();
-  assert.equal(h.elements.get('panel-tokens').hidden, true, '二次点击 Token 按钮关闭实时请求');
-
-  // (c) 上下文项: 直达当前会话，再点关闭
-  btnContext.click();
-  assert.equal(h.elements.get('panel').hidden, false, '点击上下文按钮打开当前会话');
-  assert.equal(h.elements.get('tab-ctx-session').classList.contains('active'), true, '首帧直达当前会话');
-  btnContext.click();
-  assert.equal(h.elements.get('panel').hidden, true, '二次点击上下文按钮关闭当前会话');
-
-  // (d) 额度项: 直达模型额度，再点关闭
-  btnQuota.click();
-  assert.equal(h.elements.get('panel-quota').hidden, false, '点击额度按钮打开模型额度看板');
-  btnQuota.click();
-  assert.equal(h.elements.get('panel-quota').hidden, true, '二次点击额度按钮关闭模型额度看板');
+  assert.equal(api.showQuotaPanelForTest(true), true);
+  assert.equal(h.elements.get('panel-quota').hidden, false);
+  assert.equal(api.showQuotaPanelForTest(false), false);
+  assert.equal(h.elements.get('panel-quota').hidden, true);
 
   api.dispose();
 });

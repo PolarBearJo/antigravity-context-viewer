@@ -1753,13 +1753,13 @@ test('3 分页布局、设置视图迁移、7.1 禁用词与查看模型选择�
   assert.equal(api.getContextPreferencesState().selectedProductKey, 'product:google:gemini-4-argon');
   assert.equal(h.elements.get('btn-ctx-back-current').hidden, true);
 
-  // 打开 ⚙ 设置视图，验证汉化、代理、外观 DOM ID 与事件仍在且 ‹ 返回有效
+  // 打开 ⚙ 设置视图，验证通知汉化、代理、外观 DOM ID 与事件仍在且 ‹ 返回有效
   h.elements.get('btn-ctx-settings').click();
   await h.flush();
   assert.equal(h.elements.get('pane-ctx-settings').hidden, false);
   assert.equal(h.elements.get('ctx-tabs-bar').hidden, false);
-  assert.ok(h.elements.get('btn-toggle-chinese'));
-  assert.ok(h.elements.get('btn-toggle-chinese-module'));
+  assert.ok(h.elements.get('chk-notif-i18n-enabled'));
+  assert.ok(h.elements.get('notif-i18n-badge'));
   assert.ok(h.elements.get('btn-toggle-proxy'));
   assert.ok(h.elements.get('input-proxy-url'));
   assert.ok(h.elements.get('input-proxy-bypass'));
@@ -1768,13 +1768,15 @@ test('3 分页布局、设置视图迁移、7.1 禁用词与查看模型选择�
   assert.ok(h.elements.get('color-panelBg'));
   assert.ok(h.elements.get('btn-panel-palette'));
 
-  // 验证汉化切换按钮事件仍然有效
+  // 验证通知汉化切换事件有效
   let toggleCalled = false;
   h.sandbox.window.contextMeterAPI.toggleModule = async (mod) => {
-    if (mod === 'chinese') toggleCalled = true;
-    return { ok: true, data: { modules: { chinese: { enabled: false }, proxy: { enabled: false } } } };
+    if (mod === 'notificationI18n') toggleCalled = true;
+    return { ok: true, data: { modules: { notificationI18n: { enabled: false }, proxy: { enabled: false } } } };
   };
-  h.elements.get('btn-toggle-chinese-module').click();
+  const chkNotif = h.elements.get('chk-notif-i18n-enabled');
+  chkNotif.checked = false;
+  chkNotif.trigger('change', { target: chkNotif });
   await h.flush();
   assert.equal(toggleCalled, true);
 
@@ -2109,17 +2111,14 @@ test('插件面板三语言切换、持久化、动态文案、模型名保留�
   assert.equal(api.translateForTest('tab.speed'), '速度对比');
   assert.equal(h.elements.get('status').textContent, '请求用量与会话累计分别统计；会话 token 数始终为本地估算。');
 
-  // 打开上下文面板与设置页，验证客户端语言选项仅提供简体中文和 English（无虚假繁體中文客户端按钮）
+  // 打开上下文面板与设置页，验证面板三语按钮与通知汉化独立开关存在（宿主客户端语言由 Prism 接管）
   h.elements.get('badge').click();
   h.elements.get('btn-ctx-settings').click();
   await h.flush();
   assert.ok(h.elements.get('btn-panel-lang-zh-CN'), '面板应提供简体中文按钮');
   assert.ok(h.elements.get('btn-panel-lang-zh-TW'), '面板应提供繁體中文按钮');
   assert.ok(h.elements.get('btn-panel-lang-en'), '面板应提供 English 按钮');
-  assert.ok(h.elements.get('btn-client-lang-zh-CN'), '客户端语言应提供简体中文按钮');
-  assert.ok(h.elements.get('btn-client-lang-en'), '客户端语言应提供 English 按钮');
-  assert.equal(h.elements.get('btn-client-lang-zh-TW'), undefined, '客户端暂不交付繁體中文词典，不得出现无效选择项');
-  assert.match(api.translateForTest('settings.clientLang.licenseNote'), /qqxpee\/antigravity2-cn/, '应展示客户端词典授权说明');
+  assert.ok(h.elements.get('chk-notif-i18n-enabled'), '应保留独立系统通知汉化开关');
 
   // 准备模型数据与最新请求数据（含官方模型名与准确 ID）
   api.setContextLatestForTest({
@@ -2315,20 +2314,22 @@ test('0.8.3 增强设置中心全流程：品牌三态、0~4档矩阵、推荐�
   await h.flush();
   assert.equal(h.elements.get('enhance-stat-backup').textContent, '无（未改写）');
 
-  // 1. 切换品牌展示为「隐藏」
-  h.elements.get('btn-brand-hidden').click();
+  // 1. 切换系统通知汉化开关
+  const chkNotif = h.elements.get('chk-notif-i18n-enabled');
+  chkNotif.checked = false;
+  chkNotif.trigger('change', { target: chkNotif });
   await h.flush();
   assert.equal(calls.toggleMod.length, 1);
-  assert.equal(calls.toggleMod[0].opts.brandTitle, 'hidden');
+  assert.equal(calls.toggleMod[0].name, 'notificationI18n');
+  assert.equal(calls.toggleMod[0].enable, false);
 
   // 2. 选择 4 档，核对保留/清空/替换矩阵文案更新
   h.elements.get('enhance-tier-4').click();
   assert.match(h.elements.get('enhance-tier-replaces').textContent, /证据准则|真实工具/);
 
-  // 3. 勾选推荐配置四项 -> 弹窗预览确认 -> 一键写入
+  // 3. 勾选推荐配置 -> 弹窗预览确认 -> 一键写入
   h.elements.get('chk-rec-prompt').checked = true;
   h.elements.get('chk-rec-title').checked = true;
-  h.elements.get('chk-rec-lang').checked = true;
   h.elements.get('chk-rec-ctx').checked = true;
   h.elements.get('btn-enhance-preset-apply').click();
   assert.equal(h.elements.get('enhance-preset-confirm').hidden, false);
@@ -2337,7 +2338,6 @@ test('0.8.3 增强设置中心全流程：品牌三态、0~4档矩阵、推荐�
   await h.flush();
   assert.equal(calls.enhanceApply[0].promptTier, 4);
   assert.equal(calls.enhanceApply[0].chineseTitle, true);
-  assert.equal(calls.toggleMod.some(c => c.name === 'chinese' && c.enable === true), true);
   assert.equal(calls.unlockApply[0].mode, 'dynamic');
   assert.equal(h.elements.get('btn-enhance-restart-ls').hidden, false);
   assert.equal(h.elements.get('btn-enhance-restart-host').hidden, false);
@@ -2348,7 +2348,6 @@ test('0.8.3 增强设置中心全流程：品牌三态、0~4档矩阵、推荐�
   await h.flush();
   assert.equal(calls.enhanceRestore, 1);
   assert.equal(calls.unlockRestore, 1);
-  assert.equal(calls.toggleMod.at(-1).enable, false);
   api.dispose();
 });
 
@@ -2414,10 +2413,9 @@ test('0.8.3 推荐配置按勾选隔离且部分失败准确分列成功/失败�
   h.elements.get('btn-ctx-settings').click();
   await h.flush();
 
-  // 1. 只勾选上下文一项：其余三项调用数必须为 0
+  // 1. 只勾选上下文一项：其余调用数必须为 0
   h.elements.get('chk-rec-prompt').checked = false;
   h.elements.get('chk-rec-title').checked = false;
-  h.elements.get('chk-rec-lang').checked = false;
   h.elements.get('chk-rec-ctx').checked = true;
   h.elements.get('btn-enhance-preset-apply').click();
   h.elements.get('btn-enhance-confirm-go').click();
@@ -2426,14 +2424,13 @@ test('0.8.3 推荐配置按勾选隔离且部分失败准确分列成功/失败�
   assert.equal(calls.toggleMod, 0);
   assert.equal(calls.unlockApply, 1);
 
-  // 2. 恢复全部默认：提示词成功，但语言开关和上下文还原均返回失败 -> 绝不能整组报成功
+  // 2. 恢复全部默认：提示词成功，但上下文还原返回失败 -> 绝不能整组报成功
   h.elements.get('btn-enhance-restore-all').click();
   assert.match(h.elements.get('enhance-preset-confirm-text').textContent, /不会清除网络代理/);
   h.elements.get('btn-enhance-confirm-go').click();
   await h.flush();
   const resText = h.elements.get('enhance-global-result-text').textContent;
   assert.match(resText, /部分完成/);
-  assert.match(resText, /app\.asar 被占用/);
   assert.match(resText, /language_server\.exe 被锁定/);
   assert.match(h.elements.get('enhance-global-result').className, /result-error/);
   api.dispose();
@@ -2524,57 +2521,29 @@ test('0.8.3 UI 模式切换：所有模型统一设置与按模型分别设置�
   api.dispose();
 });
 
-test('0.8.3 设置页品牌选项与动态反馈单语言三态一致性', async () => {
+test('0.8.3 设置页三语单语言一致性与独立通知汉化标签切换', async () => {
   const h = harness();
   const api = h.sandbox.__AGContextMeter;
   const nodePath = require('node:path');
   const templateHtml = fs.readFileSync(nodePath.join(__dirname, '..', 'src/renderer/template.html'), 'utf8');
-  const brandNodeSpecs = [
-    ['btn-brand-english', 'enhance.brand.english'],
-    ['btn-brand-hidden', 'enhance.brand.hidden'],
-    ['btn-brand-translated', 'enhance.brand.translated']
-  ];
-  // 校验 template.html 中的 data-i18n 与实际键绑定一致
-  for (const [id, key] of brandNodeSpecs) {
-    assert.match(templateHtml, new RegExp(`id="${id}"[\\s\\S]{0,160}data-i18n="${key}"`));
-  }
-  const brandNodes = brandNodeSpecs.map(([id, key]) => {
-    const node = h.elements.get(id);
-    node.getAttribute = (k) => (k === 'data-i18n' ? key : null);
-    return node;
-  });
-  const mockRoot = {
-    querySelectorAll: (sel) => (sel === '[data-i18n]' ? brandNodes : [])
-  };
-
+  assert.match(templateHtml, /id="chk-notif-i18n-enabled"/);
+  assert.equal(templateHtml.includes('id="btn-brand-english"'), false, '伴侣模式不得残留重叠 brand-title 控件');
   try {
     h.elements.get('btn-ctx-settings').click();
     await h.flush();
 
     h.elements.get('btn-top-lang-en').click();
     await h.flush();
-    api.applyStaticTranslationsForTest(mockRoot);
-    assert.equal(h.elements.get('btn-brand-english').textContent, 'Antigravity');
-    assert.equal(h.elements.get('btn-brand-hidden').textContent, 'Hide');
-    assert.equal(h.elements.get('btn-brand-translated').textContent, 'Translated Name');
-    assert.equal(api.translateForTest('enhance.brand.appliedName', { mode: 'Antigravity' }), 'Header name updated to "Antigravity" (applied).');
-    assert.equal(api.translateForTest('enhance.brand.appliedHidden'), 'Header name hidden (applied).');
+    assert.equal(api.translateForTest('enhance.preset.title'), '✨ Recommended Setup (Opt-In)');
+    assert.equal(api.translateForTest('ns.notifI18n.title'), 'macOS Notification Localization');
 
     h.elements.get('btn-top-lang-zh-TW').click();
     await h.flush();
-    api.applyStaticTranslationsForTest(mockRoot);
-    assert.equal(h.elements.get('btn-brand-english').textContent, 'Antigravity');
-    assert.equal(h.elements.get('btn-brand-hidden').textContent, '隱藏');
-    assert.equal(h.elements.get('btn-brand-translated').textContent, '反重力');
-    assert.equal(api.translateForTest('enhance.brand.appliedHidden'), '已儲存並套用：左上角品牌已隱藏。');
+    assert.equal(api.translateForTest('enhance.preset.title'), '✨ 推薦設定（依需求主動套用）');
 
     h.elements.get('btn-top-lang-zh-CN').click();
     await h.flush();
-    api.applyStaticTranslationsForTest(mockRoot);
-    assert.equal(h.elements.get('btn-brand-english').textContent, 'Antigravity');
-    assert.equal(h.elements.get('btn-brand-hidden').textContent, '隐藏');
-    assert.equal(h.elements.get('btn-brand-translated').textContent, '反重力');
-    assert.equal(api.translateForTest('enhance.brand.appliedHidden'), '已保存并应用：左上角品牌已隐藏。');
+    assert.equal(api.translateForTest('enhance.preset.title'), '✨ 推荐配置（按需主动应用）');
   } finally {
     api.dispose();
   }
@@ -7992,40 +7961,10 @@ test('Step 6: aux/page 停靠 data-panel-docked、返回聊天仅 page 显示、
     assert.equal(paneSettings.hidden, true);
     assert.equal(paneSettings.style.display, 'none');
 
-    // 4. 输入框状态条：缺失上限与 Token 时全显示 — 且绝无硬编码 600K；速度直达 context/speed；离开 5 行卡同步零残留
+    // 4. 缺失上限时顶栏与概览不得硬编码 600K
     h.sandbox.__AGContextMeter.setComposerStateForTest({ sessionStats: { usedTokens: 50000 } });
-    assert.equal(h.elements.get('csb-context-text').textContent, '--%');
-    assert.equal(String(h.elements.get('csb-group-context').title || ''), '', '原生 title 必须清空以消除系统黑框双气泡');
-    assert.doesNotMatch(String(h.elements.get('csb-group-context').getAttribute('data-tooltip') || ''), /600K/);
-    assert.match(String(h.elements.get('csb-group-context').getAttribute('data-tooltip') || ''), /—/);
-
-    // 验证全空时显示 —
-    const hEmpty = harness();
-    try {
-      const csbEmpty = hEmpty.sandbox.__AGContextMeter.getComposerStatusBarStateForTest();
-      assert.match(csbEmpty.tokensText, /—/);
-      assert.equal(csbEmpty.cardTotal, '—');
-      assert.equal(csbEmpty.cardUncached, '—');
-
-      hEmpty.elements.get('csb-group-speed').click();
-      assert.equal(hEmpty.elements.get('panel').hidden, false, '点击底栏速度项直达速度对比视图');
-      assert.equal(hEmpty.elements.get('tab-ctx-speed').classList.contains('active'), true);
-      // 二次点击同视图关闭
-      hEmpty.elements.get('csb-group-speed').click();
-      assert.equal(hEmpty.elements.get('panel').hidden, true, '再次点击底栏速度项关闭面板');
-
-      const tokBtn = hEmpty.elements.get('csb-group-tokens');
-      const card = hEmpty.elements.get('csb-card-tokens');
-      tokBtn.trigger('mouseenter');
-      assert.equal(card.hidden, false);
-      assert.equal(card.style.display, '');
-      tokBtn.trigger('mouseleave');
-      assert.equal(card.hidden, true);
-      assert.equal(card.style.display, 'none');
-      assert.equal(card.style.pointerEvents, 'none');
-    } finally {
-      hEmpty.sandbox.__AGContextMeter.dispose();
-    }
+    assert.equal(h.elements.get('badge-pct-val').textContent, '--%');
+    assert.doesNotMatch(String(h.elements.get('context-tooltip').textContent || ''), /600K/);
   } finally {
     h.sandbox.__AGContextMeter.dispose();
   }
@@ -8256,7 +8195,7 @@ test('2.34.0 Hub DOM 停靠、分屏/Side Chat 右侧打开精确传参、点击
     h.sandbox.location.pathname = '/c/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     h.tick();
 
-    // 3. 输入框 4 态运行态、分段条 (>=75% warning)、点击固定 5 行卡与 Esc 关闭
+    // 3. 设置会话调用数据并同步顶栏与每轮尾部微徽标
     api.setContextLatestForTest({ model: 'Gemini 3.8 Flash', actual: 160000, budget: 200000 });
     api.setComposerStateForTest({
       sessionCalls: [{
@@ -8270,23 +8209,7 @@ test('2.34.0 Hub DOM 停靠、分屏/Side Chat 右侧打开精确传参、点击
       }],
       sessionStats: { usedTokens: 160000, limitTokens: 200000, turnCount: 1, stepCount: 2 }
     });
-    const csbSnap = api.getComposerStatusBarStateForTest();
-    assert.equal(csbSnap.runtimeState, 'idle');
-    assert.equal(csbSnap.segThreshold, 'warning');
-    assert.match(csbSnap.segLegend, /32\.0K|118\.0K/);
-
-    const statusBtn = h.elements.get('csb-group-status');
-    const tokBtn = h.elements.get('csb-group-tokens');
-    const card = h.elements.get('csb-card-tokens');
-    // 悬停 Token 胶囊预览、移开关闭；状态胶囊取消点击收敛为纯遥测展示
-    tokBtn.trigger('mouseenter');
-    assert.equal(card.hidden, false);
-    tokBtn.trigger('mouseleave');
-    assert.equal(card.hidden, true);
-
-    statusBtn.click();
-    assert.equal(card.hidden, true, '状态胶囊收敛不误弹浮卡');
-    assert.equal(api.getComposerStatusBarStateForTest().cardPinned, false);
+    assert.equal(h.elements.get('overflow-cache-val').textContent, '74.7%');
 
     // 4. 每轮回复尾部统计微徽标（主区 + Side Chat toolbar）及配置开关持久化
     assert.ok(tbMain.row.children[0].textContent.includes('Gemini 3.8 Flash'));
@@ -8659,9 +8582,7 @@ test('v0.9.0-beta.1 回复尾注去框、两轮独立对账不跨轮复用与 co
     assert.equal(footerSnap.items[1].callId, 'wTECa8iUMJaA6tkPqLCn4Qk');
     assert.match(footerSnap.items[0].text, /本次请求.*31\.9K.*Out 57.*0%.*570 tok\/s/);
     assert.match(footerSnap.items[1].text, /本次请求.*32\.2K.*Out 57.*0%.*518 tok\/s/);
-    assert.match(api.getComposerStatusBarStateForTest().tokensText, /缓存 26%/);
-    assert.match(h.elements.get('csb-group-tokens').getAttribute('data-tooltip'), /会话缓存命中率 26%/);
-    assert.equal(h.elements.get('csb-group-tokens').title, '', '原生 title 必须清空以杜绝双气泡');
+    assert.equal(h.elements.get('overflow-cache-val').textContent, '26.1%');
   } finally {
     h.sandbox.__AGContextMeter.dispose();
   }
@@ -9372,7 +9293,7 @@ test('v0.9.0-beta.1: 正常状态隐藏空蓝框(#ctx-ov-pinned-banner / #dock-f
     assert.equal(dockOpenFeedback.textContent, '');
 
     // 2. 固定历史步骤：#ctx-ov-pinned-banner 出现有效内容；返回最新后清空并隐藏
-    h.elements.get('csb-group-context').click();
+    api.toggle(true, 'context');
     api.jumpToStepOrTurnForTest({ callId: 'c1', stepIndex: 10 });
     assert.equal(pinnedBanner.hidden, false);
     assert.match(pinnedBanner.textContent, /S10/);
@@ -9470,13 +9391,7 @@ test('v0.9.0-beta.1: 径向菜单 3 形态 / 锁定物理动效参数 / 靠边�
       assert.ok(it.absY - 18 >= 34 + 6 && it.absX >= 22 && it.absX <= 1258, '顶栏贴边向下扇形及防右裁切不得压顶栏或越界');
     }
 
-    const gBot = api.computeRadialGeometryForTest('bottombar', { left: 12, top: 750, width: 60, height: 24 }, 1280, 800);
-    assert.equal(gBot.restRadius, 96);
-    for (const it of gBot.items) {
-      assert.ok(it.absY + 18 <= 750 - 6 && it.absX >= 22 && it.absY >= 22, '底栏贴边向上扇形及防左裁切不得压底栏或越界');
-    }
-
-    // 3. 悬浮圆环点击展开 -> 右键第 6 颗 CLI 直达配置；切顶栏/底栏/经典模式验证切换与隐藏悬浮球
+    // 3. 悬浮圆环点击展开 -> 右键第 6 颗 CLI 直达配置；切顶栏/经典模式验证切换与隐藏悬浮球
     h.elements.get('ctx-radial-orb').click();
     assert.equal(api.getRadialMenuStateForTest().open, true);
     assert.equal(h.elements.get('ctx-radial-layer').hidden, false);
@@ -9491,12 +9406,6 @@ test('v0.9.0-beta.1: 径向菜单 3 形态 / 锁定物理动效参数 / 靠边�
     h.elements.get('badge').click();
     assert.equal(api.getRadialMenuStateForTest().open, true);
     assert.equal(api.getRadialMenuStateForTest().anchorMode, 'topbar');
-
-    api.setQuickMenuStyleForTest('bottombar', { persist: false });
-    assert.equal(api.getRadialMenuStateForTest().open, false);
-    h.elements.get('csb-group-context').click();
-    assert.equal(api.getRadialMenuStateForTest().open, true);
-    assert.equal(api.getRadialMenuStateForTest().anchorMode, 'bottombar');
 
     api.setQuickMenuStyleForTest('classic', { persist: false });
     assert.equal(h.elements.get('ctx-radial-orb').hidden, true);
@@ -9555,7 +9464,7 @@ test('v0.9.0-beta.1: 当前会话双栏驾驶舱(>=860/窄屏) + 零删除既有
       system: [{ stepIndex: 1, label: 'System Rules', tokens: 1200, preview: 'Strictly follow evidence from tools.' }],
       tools: [{ stepIndex: 12, label: 'read_file', tokens: 800, preview: 'D:/path/to/secret/file' }]
     };
-    h.elements.get('csb-group-context').click();
+    api.toggle(true, 'context');
     api.setContextLatestForTest({ model: 'Gemini 4 Neon', actual: 18000, budget: 512000, percent: 3.5 });
     const wWide = api.setPanelWidthForTest(960);
     assert.equal(wWide.tier, 'wide');
@@ -9601,21 +9510,16 @@ test('v0.9.0-beta.1: 当前会话双栏驾驶舱(>=860/窄屏) + 零删除既有
   }
 });
 
-test('v0.9.0-beta.1: 顶栏悬停/点击严格互斥状态机 + 顶栏/底栏去假圆盖子原位变形 + 悬浮圆球三态与二级菜单联动', async () => {
+test('v0.9.0-beta.1: 顶栏悬停/点击严格互斥状态机 + 顶栏原地变形 + 悬浮圆球三态与二级菜单联动', async () => {
   const stylesSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
   const tplSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'template.html'), 'utf8');
-  const mainSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
 
   assert.ok(tplSrc.includes('id="badge-radial-close-svg"'), '顶栏 #badge 必须内置原地变形关闭图标');
-  assert.ok(tplSrc.includes('id="csb-radial-close-svg"'), '底栏 #csb-group-context 必须内置原地变形关闭图标');
   assert.match(stylesSrc, /\.ctx-radial-layer\[data-mode="topbar"\]\s+\.ctx-radial-center-close/);
-  assert.match(stylesSrc, /\.ctx-radial-layer\[data-mode="bottombar"\]\s+\.ctx-radial-center-close/);
   assert.match(stylesSrc, /#badge\.ag-unit-ring\[data-radial-open="true"\]\s+\.ag-ring-close-svg[\s\S]*rotate\(45deg\)/);
-  assert.match(stylesSrc, /#csb-group-context\[data-radial-open="true"\]\s+\.csb-ring-close-svg[\s\S]*rotate\(45deg\)/);
   assert.match(stylesSrc, /\.ctx-radial-layer\[data-mode="topbar"\]\s+\.ctx-radial-item[\s\S]*width:\s*36px;\s*height:\s*36px/);
   assert.match(stylesSrc, /\.ctx-radial-orb\s*\{[^}]*width:\s*46px;\s*height:\s*46px/);
   assert.match(stylesSrc, /ctx-orb-swap-in\s+160ms/);
-  assert.match(mainSrc, /#composer-status-bar\s+#csb-group-context\[data-radial-open="true"\]\s+\.csb-ring-close-svg[\s\S]*rotate\(45deg\)/, '宿主 Light DOM #composer-status-bar 必须同步注入底栏原地变形样式');
 
   const capturedTimeouts = [];
   let nextTimerId = 10;
@@ -9638,7 +9542,6 @@ test('v0.9.0-beta.1: 顶栏悬停/点击严格互斥状态机 + 顶栏/底栏去
     const badge = h.elements.get('badge');
     const bOverflow = h.elements.get('badge-overflow');
     const om = h.elements.get('overflow-menu');
-    const csbCtx = h.elements.get('csb-group-context');
 
     badge.focus = () => badge.trigger('focus');
 
@@ -9676,19 +9579,6 @@ test('v0.9.0-beta.1: 顶栏悬停/点击严格互斥状态机 + 顶栏/底栏去
     bOverflow.click();
     assert.equal(om.hidden, false, '显式点击 #badge-overflow 应正常展开列表');
     om.hidden = true;
-
-    // 2. 底栏贴边原生原地变形 + 外部点击收起
-    api.setQuickMenuStyleForTest('bottombar', { persist: false });
-    csbCtx.click();
-    assert.equal(api.getRadialMenuStateForTest().open, true);
-    assert.equal(layer.getAttribute('data-mode'), 'bottombar');
-    assert.equal(centerClose.hidden, true, 'bottombar 模式必须隐藏独立假大圆盖子');
-    assert.equal(csbCtx.getAttribute('data-radial-open'), 'true', 'bottombar 展开态必须原位激活 #csb-group-context');
-    assert.equal(csbCtx.getAttribute('aria-expanded'), 'true');
-
-    h.sandbox.document.dispatchEvent({ type: 'click', composedPath: () => [] });
-    assert.equal(api.getRadialMenuStateForTest().open, false);
-    assert.equal(csbCtx.getAttribute('data-radial-open'), null);
 
     // 3. 悬浮圆球实时三态 + 6 项二级菜单联动 + 新请求抢占 + CLI 1.2s 回落
     api.setQuickMenuStyleForTest('floating', { persist: false });
@@ -9795,16 +9685,12 @@ test('v0.9.0 三项 UI 精修: 独立顶层挂载至 body 末尾 + 快捷隐藏�
   for (const labelSrc of [stylesSrc, bundleSrc]) {
     assert.match(labelSrc, /#badge\.ag-unit-ring\[data-radial-open="true"\][\s\S]*width:\s*26px\s*!important;[\s\S]*height:\s*26px\s*!important;[\s\S]*border-radius:\s*50%\s*!important;[\s\S]*padding:\s*0\s*!important/);
     assert.match(labelSrc, /#badge\.ag-unit-ring\[data-radial-open="true"\]\s+#badge-pct-val[\s\S]*max-width:\s*0\s*!important;[\s\S]*opacity:\s*0\s*!important/);
-    assert.match(labelSrc, /#csb-group-context\[data-radial-open="true"\]\s*\{[\s\S]*width:\s*22px\s*!important;[\s\S]*height:\s*22px\s*!important;[\s\S]*border-radius:\s*50%\s*!important;[\s\S]*padding:\s*0\s*!important/);
-    assert.match(labelSrc, /#csb-group-context\[data-radial-open="true"\]\s+#csb-context-text[\s\S]*max-width:\s*0\s*!important;[\s\S]*opacity:\s*0\s*!important/);
     assert.match(labelSrc, /#ctx-tabs-bar\s+\.ctx-tab-btn\.active\s*\{[\s\S]*background:\s*#2A2A2E;[\s\S]*color:\s*#FAFAFA;[\s\S]*rgba\(255,\s*255,\s*255,\s*0\.14\)/);
     assert.match(labelSrc, /:host\(\[data-theme="light"\]\)\s+#ctx-tabs-bar\s+\.ctx-tab-btn\.active[\s\S]*background:\s*#FFFFFF;[\s\S]*color:\s*#111111;[\s\S]*1px\s+solid\s+#E4E4E7;[\s\S]*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.06\)/);
   }
   const tabBlockMatch = stylesSrc.match(/#ctx-tabs-bar\s*\{[\s\S]*?#pane-ctx-session\s+\.ctx-cockpit-grid/);
   assert.ok(tabBlockMatch, '应定位到 #ctx-tabs-bar 样式块');
   assert.doesNotMatch(tabBlockMatch[0], /#FF2E88|#FCE7F3|#BE185D/i, '#ctx-tabs-bar 严禁残留旧洋红配色');
-  assert.match(mainSrc, /#composer-status-bar\s+#csb-group-context\[data-radial-open="true"\]\s*\{[\s\S]*width:\s*22px\s*!important;[\s\S]*height:\s*22px\s*!important;[\s\S]*border-radius:\s*50%\s*!important/);
-  assert.match(mainSrc, /#composer-status-bar\s+#csb-group-context\[data-radial-open="true"\]\s+#csb-context-text[\s\S]*max-width:\s*0\s*!important;[\s\S]*opacity:\s*0\s*!important/);
   assert.ok(tplSrc.includes('id="chk-hide-radial-orb"'), '配置页必须包含隐藏悬浮圆球开关');
   assert.ok(tplSrc.includes('id="overflow-show-orb-btn"'), '顶栏菜单必须包含一键恢复悬浮圆球项');
 
@@ -10168,8 +10054,6 @@ test('径向Tooltip朝外防遮挡 + 去套娃叠环去12点圆点 + 溢出菜�
     const gTopEdge = api.computeRadialGeometryForTest('topbar', { left: 900, top: 4, width: 58, height: 26 }, 1280, 800);
     assert.equal(gTopEdge.items[0].labelPos, 'right', 'topbar 最右翼应向右朝外弹出');
     assert.equal(gTopEdge.items[gTopEdge.items.length - 1].labelPos, 'left', 'topbar 最左翼应向左朝外弹出');
-    const gBottomEdge = api.computeRadialGeometryForTest('bottombar', { left: 600, top: 760, width: 58, height: 22 }, 1280, 800);
-    assert.ok(gBottomEdge.items.every(it => it.labelPos !== 'bottom'), 'bottombar 卫星 Tooltip 严禁向下撞底栏');
 
     const ringFill = h.elements.get('ctx-orb-ring-fill');
     assert.equal(ringFill.getAttribute('data-empty'), 'true', '无数据 --% 初始必须隐藏进度弧以防 12 点小圆点');
@@ -10193,7 +10077,6 @@ test('径向Tooltip朝外防遮挡 + 去套娃叠环去12点圆点 + 溢出菜�
       sessionCalls: [{ callId: 'c_hit_1', stepIndex: 1, inputTokens: 460, cacheReadTokens: 9540, outputTokens: 200, status: 'final' }],
       sessionStats: { usedTokens: 10200, limitTokens: 512000, turnCount: 1, stepCount: 1 }
     });
-    h.elements.get('badge-overflow').click();
     assert.equal(oCacheVal.textContent, '95.4%', '有真实数据时溢出菜单缓存命中率必须复用会话数据并显示精确百分比');
     h.elements.get('overflow-cache-btn').click();
     assert.equal(h.elements.get('panel-tokens').hidden, false);
@@ -10228,9 +10111,9 @@ test('径向Tooltip朝外防遮挡 + 去套娃叠环去12点圆点 + 溢出菜�
       }
     });
 
-    const csbTokensBtn = h.elements.get('csb-group-tokens');
+    const ovCacheBtn = h.elements.get('overflow-cache-btn');
     // 验证 A：首次从其他旧页记忆态直接点击「会话缓存命中率」
-    csbTokensBtn.click();
+    ovCacheBtn.click();
     assert.equal(pTokens.hidden, false);
     assert.equal(reqView.style.display, 'flex');
     assert.equal(tokReqTab.classList.contains('active'), true);
@@ -10240,34 +10123,24 @@ test('径向Tooltip朝外防遮挡 + 去套娃叠环去12点圆点 + 溢出菜�
     h.elements.get('tok-view-tokens').click();
     assert.equal(mainView.style.display, 'block');
     api.toggle(false);
-    csbTokensBtn.click();
+    ovCacheBtn.click();
     assert.equal(pTokens.hidden, false);
     assert.equal(reqView.style.display, 'flex');
     assert.equal(tokReqTab.classList.contains('active'), true);
     assert.deepStrictEqual(revealSnapshots[1], { reqDisplay: 'flex', mainDisplay: 'none', reqActive: true }, '第二次展开瞬间同样即须为实时请求');
-
-    // 底栏 Token 胶囊作为唯一点击入口直达实时请求
-    api.toggle(false);
-    csbTokensBtn.click();
-    assert.equal(pTokens.hidden, false);
-    assert.equal(reqView.style.display, 'flex');
   } finally {
     api.dispose();
   }
 });
 
-test('上下文直达零闪烁 + 底栏消除硬裁切自适应换行 + 悬浮圆球悬停同心居中契约', async () => {
+test('上下文直达零闪烁 + 悬浮圆球悬停同心居中 + 每轮尾部微徽标宿主样式契约', async () => {
   const stylesSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
   const tplSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'template.html'), 'utf8');
   const mainSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
 
-  // 1. 第 2 项 CSS 与 Light DOM 样式契约（禁止全局 72px 裁切、允许 wrap + overflow visible、保留径向收缩）
-  assert.doesNotMatch(stylesSrc, /\.csb-text\s*\{[^}]*max-width:\s*72px/);
-  assert.match(stylesSrc, /\.composer-status-bar\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s);
-  assert.match(stylesSrc, /\.csb-quota-pill\s*\{[^}]*overflow:\s*visible;/s);
-  assert.match(mainSrc, /#composer-status-bar\s*\{[^}]*flex-wrap:\s*wrap\s*!important;[^}]*overflow:\s*visible\s*!important;/s);
-  assert.match(mainSrc, /#composer-status-bar\s+\.csb-text\s*\{[^}]*max-width:\s*none\s*!important;[^}]*overflow:\s*visible\s*!important;/s);
-  assert.match(mainSrc, /#composer-status-bar\s+\.csb-quota-pill\s*\{[^}]*overflow:\s*visible\s*!important;/s);
+  // 1. 宿主样式契约（每轮尾部微徽标已独立挂载，无 #composer-status-bar 注入）
+  assert.match(mainSrc, /ag-turn-footer-host-styles/);
+  assert.doesNotMatch(mainSrc, /#composer-status-bar/);
 
   // 2. 第 3 项悬浮球同心居中契约（严格 border-box、grid 居中、hover 不放大位移、svg inset:0 100% 匹配 cx=cy=23）
   assert.match(stylesSrc, /\.ctx-radial-orb\s*\{[^}]*box-sizing:\s*border-box;[^}]*width:\s*46px;[^}]*height:\s*46px;[^}]*margin:\s*0;[^}]*padding:\s*0;[^}]*display:\s*grid;[^}]*place-items:\s*center;/s);
@@ -10307,33 +10180,13 @@ test('上下文直达零闪烁 + 底栏消除硬裁切自适应换行 + 悬浮�
       }
     });
 
-    // (a) 切到配置 -> 不关闭直接点底栏 #csb-group-context / 径向上下文 / 溢出菜单上下文均立即回「当前会话」且面板不关闭
+    // (a) 切到配置 -> 不关闭直接点径向上下文 / 溢出菜单上下文均立即回「当前会话」且面板不关闭
     api.openContextSettingsForTest({ forceFallbackPane: true });
     assert.equal(pCtx.hidden, false);
     assert.equal(api.getContextPreferencesState().activeContextTab, 'settings');
     assert.equal(api.getPanelPickerStateForTest().currentTarget, 'settings');
 
-    h.elements.get('csb-group-context').click();
-    assert.equal(pCtx.hidden, false, '停在配置页点底栏上下文入口应切回当前会话，不应直接关闭面板');
-    assert.equal(api.getContextPreferencesState().activeContextTab, 'session');
-    assert.equal(api.getContextPreferencesState().isContextSettingsView, false);
-
-    // 停在当前会话再次点击同一入口才执行关闭
-    h.elements.get('csb-group-context').click();
-    assert.equal(pCtx.hidden, true, '停在当前会话再次点击同一入口应正常关闭面板');
-
-    // (b) 停在「配置」后关闭面板 -> 分别点各上下文入口，首帧即须呈现「当前会话」零闪烁
-    api.openContextSettingsForTest();
-    api.toggle(false);
-    h.elements.get('csb-group-context').click();
-    assert.equal(pCtx.hidden, false);
-    assert.deepStrictEqual(revealSnaps[revealSnaps.length - 1], {
-      sessHidden: false,
-      setHidden: true,
-      sessActive: true,
-      setActive: false
-    }, '关闭后点底栏上下文入口，首帧即须是当前会话');
-
+    // (b) 停在「配置」后关闭面板 -> 分别点径向/溢出菜单上下文入口，首帧即须呈现「当前会话」零闪烁
     api.openContextSettingsForTest();
     api.toggle(false);
     h.elements.get('radial-item-context').click();

@@ -3336,7 +3336,6 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   };
 
   const api = h.sandbox.__AGContextMeter;
-  api.setComposerQuotaSummaryEnabledForTest(true);
   api.setContextLatestForTest(
     { model: 'Gemini 4 Hydrogen (High)', modelId: 'MODEL_PLACEHOLDER_M28', actual: 18000, budget: 256000 },
     userStatusRes.userStatus.cascadeModelConfigData.clientModelConfigs
@@ -3481,54 +3480,14 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   }
   assert.equal(attrWrites, 0, '手动刷新相同数据时绝不重复重绘 #quota-ring-fill');
 
-  // 4. 输入框下方额度摘要：5h/周双显、另一条限额提醒、其余池+N、窄窗收敛与开关持久化
-  const csbWide = api.getComposerQuotaSummaryStateForTest(nowMs);
-  assert.equal(csbWide.groupHidden, false);
-  assert.equal(csbWide.win5hHidden, false);
-  assert.equal(csbWide.win5hText, '5h 65%');
-  assert.equal(csbWide.win7dHidden, false);
-  assert.equal(csbWide.win7dText, '7d 59%');
-  assert.equal(csbWide.altWarnHidden, false);
-  assert.match(csbWide.altWarnText, /5h 偏快/);
-  assert.equal(csbWide.moreText, '+2');
-
-  // 切窄窗 (< 560) -> widthMode = tight，隐藏次要窗口与 +N，仍保留紧缩主窗口(7d)与另一条限额提醒(5h 偏快)
-  h.sandbox.window.innerWidth = 480;
-  const csbNarrow = api.getComposerQuotaSummaryStateForTest(nowMs);
-  assert.equal(csbNarrow.widthMode, 'tight');
-  assert.equal(csbNarrow.win5hSecondary, 'true');
-  assert.equal(csbNarrow.win7dSecondary, 'false');
-  assert.equal(csbNarrow.altWarnHidden, false);
-  h.sandbox.window.innerWidth = 1280;
-
-  // 补充任务 A: 底栏额度项首帧直达额度看板，二次点击关闭
-  h.elements.get('panel-quota').hidden = true;
-  h.elements.get('csb-group-quota').click();
-  assert.equal(h.elements.get('panel-quota').hidden, false, '补充任务 A: 点击底栏额度项直达模型额度看板');
-  h.elements.get('csb-group-quota').click();
-  assert.equal(h.elements.get('panel-quota').hidden, true, '二次点击底栏额度项关闭模型额度看板');
+  // 4. 顶部额度圆环键盘激活开启看板 + 主进程 settings 已剔除底栏摘要开关但保留 turnFooterStats
   const quotaBadge = h.elements.get('badge-quota');
   quotaBadge.dispatchEvent({ type: 'click', target: quotaBadge, detail: 0 });
   assert.equal(h.elements.get('panel-quota').hidden, false, '键盘激活顶部额度圆环可打开额度看板');
-  const chkComposerQuota = h.elements.get('chk-show-composer-quota');
-  chkComposerQuota.checked = false;
-  chkComposerQuota.dispatchEvent({ type: 'change', target: chkComposerQuota });
-  assert.equal(api.getComposerQuotaSummaryStateForTest(nowMs).groupHidden, true);
-  assert.equal(h.storageMap.get('ag_show_composer_quota'), 'false');
-  assert.ok(savedSettingsPayloads.some(p => p.showComposerQuotaSummary === false));
-
-  chkComposerQuota.checked = true;
-  chkComposerQuota.dispatchEvent({ type: 'change', target: chkComposerQuota });
-  assert.equal(api.getComposerQuotaSummaryStateForTest(nowMs).groupHidden, false);
-  assert.equal(h.storageMap.get('ag_show_composer_quota'), 'true');
-  assert.ok(savedSettingsPayloads.some(p => p.showComposerQuotaSummary === true));
-
-  // 主进程 settings 持久化往返
   const tmpSettingsDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ag-pace-settings-'));
   try {
-    assert.equal(collector.getPluginSettings(tmpSettingsDir).showComposerQuotaSummary, false);
-    collector.savePluginSettings({ showComposerQuotaSummary: false }, tmpSettingsDir);
-    assert.equal(collector.getPluginSettings(tmpSettingsDir).showComposerQuotaSummary, false);
+    assert.equal('showComposerQuotaSummary' in collector.getPluginSettings(tmpSettingsDir), false);
+    assert.equal(collector.getPluginSettings(tmpSettingsDir).showTurnFooterStats, true);
   } finally {
     fs.rmSync(tmpSettingsDir, { recursive: true, force: true });
   }
@@ -3603,7 +3562,6 @@ test('v0.9.0-beta.1 同快照额度百分比在顶栏、双轨卡与输入框摘
   };
   const h = createQuotaRendererHarness({ innerWidth: 1280 });
   const api = h.sandbox.__AGContextMeter;
-  api.setComposerQuotaSummaryEnabledForTest(true);
   try {
     api.setContextLatestForTest(
       { model: 'Gemini 4 Hydrogen', modelId: 'MODEL_PLACEHOLDER_M578', actual: 18000, budget: 256000 },
@@ -3625,7 +3583,6 @@ test('v0.9.0-beta.1 同快照额度百分比在顶栏、双轨卡与输入框摘
     };
     api.setQuotaSnapshotForTest({ accountScopeKey: 'acct_same_snap', userStatusRes, quotaSummaryRes: snapReal, fetchedAtMs: nowMs, nowMs }, nowMs);
     assert.equal(h.elements.get('quota-badge-val').textContent, '6%');
-    assert.equal(api.getComposerQuotaSummaryStateForTest(nowMs).win5hText, '5h 6%');
     assert.equal(h.elements.get('quota-cur-buckets').children[0].children[0].children[1].children[0].textContent, '6%');
 
     // 2. 极小非零 0.0005 (0.05%) 与 core.formatQuotaPercentText 均返回 '<0.1%'
@@ -3644,7 +3601,6 @@ test('v0.9.0-beta.1 同快照额度百分比在顶栏、双轨卡与输入框摘
     };
     api.setQuotaSnapshotForTest({ accountScopeKey: 'acct_micro_snap', userStatusRes, quotaSummaryRes: snapMicro, fetchedAtMs: nowMs, nowMs }, nowMs);
     assert.equal(h.elements.get('quota-badge-val').textContent, '<0.1%');
-    assert.equal(api.getComposerQuotaSummaryStateForTest(nowMs).win5hText, '5h <0.1%');
     assert.equal(h.elements.get('quota-cur-buckets').children[0].children[0].children[1].children[0].textContent, '<0.1%');
   } finally {
     api.dispose();
@@ -3736,7 +3692,6 @@ test('PR #74: 带前缀模型选择器、Orchestrator/Worker 身份、分屏聚�
   });
 
   const api = h.sandbox.__AGContextMeter;
-  api.setComposerQuotaSummaryEnabledForTest(true);
   try {
     api.setContextLatestForTest(
       { model: 'Gemini 4 Hydrogen (Low)', modelId: 'MODEL_PLACEHOLDER_M527', actual: 12000, budget: 256000 },
@@ -3751,7 +3706,6 @@ test('PR #74: 带前缀模型选择器、Orchestrator/Worker 身份、分屏聚�
     assert.equal(syncedRight.activeSessionProductKey, 'product:google:gemini-4-neon');
     assert.equal(syncedRight.activeSessionEffortUnknown, false);
     assert.equal(h.elements.get('quota-badge-val').textContent, '78%');
-    assert.equal(api.getComposerQuotaSummaryStateForTest(nowMs).win5hText, '5h 78%');
 
     // 2. Orchestrator (Carbon) & Orchestrator (Argon) 各自命中独立池与 41% / 92% 读数
     activeTriggerTextRight = 'Orchestrator (Carbon)';
@@ -3796,7 +3750,6 @@ test('PR #74: 带前缀模型选择器、Orchestrator/Worker 身份、分屏聚�
     assert.equal(vUnknown.currentModel.poolKey, null);
     assert.equal(h.elements.get('quota-badge-val').textContent, '未知');
     assert.equal(h.elements.get('quota-cur-buckets').children.length, 0);
-    assert.equal(api.getComposerQuotaSummaryStateForTest(nowMs).groupHidden, true);
     api.setQuotaBadgeWindowMode?.('both');
     const vUnknownBoth = api.getModelQuotaStateForTest(nowMs).view;
     assert.equal(vUnknownBoth.badge.dualBuckets, null);
