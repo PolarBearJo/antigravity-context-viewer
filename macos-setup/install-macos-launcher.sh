@@ -142,29 +142,97 @@ unset ANTIGRAVITY_AGENT ANTIGRAVITY_CONVERSATION_ID ANTIGRAVITY_LS_ADDRESS ANTIG
 
 CLI="${REPO_DIR}/cli.js"
 NODE="${NODE_BIN}"
-LOG="\${HOME}/Library/Logs/antigravity-context-meter.log"
+EOF
 
-mkdir -p "\${HOME}/Library/Logs"
+cat >> "${MACOS_DIR}/launcher" <<'LAUNCHER_EOF'
+mkdir -p "${HOME}/Library/Logs"
 
-"\$NODE" -e '
-const fs = require("fs");
-const path = require("path");
-const { spawn } = require("child_process");
-const out = fs.openSync(process.argv[3], "a");
-const child = spawn(process.argv[1], [process.argv[2], "watch", "--relaunch"], {
-  cwd: path.dirname(process.argv[2]),
-  detached: true,
-  stdio: ["ignore", out, out]
-});
-child.unref();
-' "\$NODE" "\$CLI" "\$LOG"
+ACM_UID="$(/usr/bin/id -u 2>/dev/null || true)"
+ACM_LABEL="com.antigravity.context-meter.watch-runner"
+ACM_PLIST="${HOME}/Library/LaunchAgents/${ACM_LABEL}.plist"
+if [ -n "$ACM_UID" ]; then
+  if ! /bin/launchctl kickstart "gui/${ACM_UID}/${ACM_LABEL}" >/dev/null 2>&1; then
+    if [ -f "$ACM_PLIST" ]; then
+      /bin/launchctl bootstrap "gui/${ACM_UID}" "$ACM_PLIST" >/dev/null 2>&1 || true
+      /bin/launchctl kickstart "gui/${ACM_UID}/${ACM_LABEL}" >/dev/null 2>&1 || true
+    fi
+  fi
+fi
 
 if /usr/bin/pgrep -f "/Applications/Antigravity.app/Contents/MacOS/Antigravity.*--remote-debugging-port" >/dev/null 2>&1; then
   /usr/bin/open -a "/Applications/Antigravity.app"
 fi
-EOF
+LAUNCHER_EOF
 
 chmod 755 "${MACOS_DIR}/launcher"
+
+LAUNCH_AGENTS_DIR="${HOME}/Library/LaunchAgents"
+WATCH_LABEL="com.antigravity.context-meter.watch-runner"
+WATCH_PLIST="${LAUNCH_AGENTS_DIR}/${WATCH_LABEL}.plist"
+LEGACY_WATCH_PLIST="${HOME}/Library/Application Support/AntigravityContextMeter/watch-runner.plist"
+mkdir -p "${LAUNCH_AGENTS_DIR}" "${HOME}/Library/Logs"
+rm -f "${LEGACY_WATCH_PLIST}" 2>/dev/null || true
+
+"${NODE_BIN}" - "${WATCH_PLIST}" "${WATCH_LABEL}" "${NODE_BIN}" "${REPO_DIR}" "${LOG_FILE}" <<'PLIST_EOF'
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const [plistPath, label, nodeBin, repoDir, logFile] = process.argv.slice(2);
+const esc = s => String(s)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&apos;');
+const plist = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+  '<plist version="1.0">',
+  '<dict>',
+  '  <key>Label</key>',
+  `  <string>${esc(label)}</string>`,
+  '  <key>ProgramArguments</key>',
+  '  <array>',
+  `    <string>${esc(nodeBin)}</string>`,
+  `    <string>${esc(path.join(repoDir, 'cli.js'))}</string>`,
+  '    <string>watch</string>',
+  '    <string>--relaunch</string>',
+  '  </array>',
+  '  <key>WorkingDirectory</key>',
+  `  <string>${esc(repoDir)}</string>`,
+  '  <key>EnvironmentVariables</key>',
+  '  <dict>',
+  '    <key>PATH</key>',
+  '    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>',
+  '  </dict>',
+  '  <key>RunAtLoad</key>',
+  '  <false/>',
+  '  <key>KeepAlive</key>',
+  '  <false/>',
+  '  <key>AbandonProcessGroup</key>',
+  '  <true/>',
+  '  <key>StandardOutPath</key>',
+  `  <string>${esc(logFile)}</string>`,
+  '  <key>StandardErrorPath</key>',
+  `  <string>${esc(logFile)}</string>`,
+  '</dict>',
+  '</plist>',
+  ''
+].join('\n');
+fs.writeFileSync(plistPath, plist, 'utf8');
+PLIST_EOF
+
+if [[ "${AG_METER_TEST_MODE:-0}" != "1" ]]; then
+  "${NODE_BIN}" "${REPO_DIR}/cli.js" stop-watch >/dev/null 2>&1 || true
+  UID_NUM="$(/usr/bin/id -u)"
+  /bin/launchctl bootout "gui/${UID_NUM}/${WATCH_LABEL}" >/dev/null 2>&1 || true
+  for _try in 1 2 3 4 5; do
+    if /bin/launchctl bootstrap "gui/${UID_NUM}" "${WATCH_PLIST}" >/dev/null 2>&1; then
+      break
+    fi
+    /bin/sleep 0.3
+  done
+fi
 
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 if [[ -x "${LSREGISTER}" ]]; then

@@ -17,6 +17,11 @@ if [[ -n "${NODE_BIN}" && -x "${NODE_BIN}" && -f "${REPO_DIR}/cli.js" ]]; then
   "${NODE_BIN}" "${REPO_DIR}/cli.js" stop-watch >/dev/null 2>&1 || true
 fi
 pkill -TERM -f 'antigravity-context-viewer/cli\.js watch' >/dev/null 2>&1 || true
+if [[ "${AG_METER_TEST_MODE:-0}" != "1" ]]; then
+  /bin/launchctl bootout "gui/$(id -u)/com.antigravity.context-meter.watch-runner" >/dev/null 2>&1 || true
+fi
+rm -f "${HOME}/Library/LaunchAgents/com.antigravity.context-meter.watch-runner.plist" 2>/dev/null || true
+rm -f "${HOME}/Library/Application Support/AntigravityContextMeter/watch-runner.plist" 2>/dev/null || true
 
 LAUNCHER_APP="/Applications/Antigravity 启动器.app"
 DESKTOP_LINK="${HOME}/Desktop/Antigravity 启动器.app"
