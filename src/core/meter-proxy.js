@@ -245,6 +245,130 @@ function detectProxyConfig(options = {}) {
   };
 }
 
+const MAC_SYSTEM_PROXY_CACHE_TTL_MS = 15000;
+let macScutilProxyCache = { rawText: null, fetchedAtMs: 0 };
+
+function mergeNoProxyLists(...lists) {
+  const seen = new Set();
+  const merged = [];
+  for (const raw of lists) {
+    const tokens = String(raw || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
+    for (const token of tokens) {
+      const key = token.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(token);
+    }
+  }
+  return merged.join(',');
+}
+
+function formatProxyHostPort(protocol, host, port) {
+  const cleanHost = String(host || '').trim();
+  const cleanPort = Number(port);
+  if (!cleanHost || !Number.isInteger(cleanPort) || cleanPort < 1 || cleanPort > 65535) return '';
+  const bracketedHost = (cleanHost.includes(':') && !cleanHost.startsWith('[')) ? `[${cleanHost}]` : cleanHost;
+  return normalizeProxyUrl(`${protocol}//${bracketedHost}:${cleanPort}`);
+}
+
+/**
+ * 解析 macOS `scutil --proxy` 输出，按目标协议优先级提取可用 HTTP/HTTPS/SOCKS 系统代理与例外列表
+ */
+function parseMacScutilProxyOutput(rawText, targetProtocol = 'https:') {
+  const text = String(rawText || '');
+  if (!text.trim()) return { enabled: false };
+
+  const kv = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z0-9_]+)\s*:\s*(.+?)\s*$/);
+    if (m) kv[m[1]] = m[2];
+  }
+
+  const exceptions = [];
+  const excMatch = text.match(/ExceptionsList\s*:\s*(?:<array>\s*)?\{([\s\S]*?)\}/);
+  if (excMatch) {
+    for (const line of excMatch[1].split(/\r?\n/)) {
+      const em = line.match(/^\s*\d+\s*:\s*(.+?)\s*$/);
+      if (em && em[1]) exceptions.push(em[1].trim());
+    }
+  }
+
+  const httpUrl = kv.HTTPEnable === '1' ? formatProxyHostPort('http:', kv.HTTPProxy, kv.HTTPPort) : '';
+  const httpsUrl = kv.HTTPSEnable === '1' ? formatProxyHostPort('http:', kv.HTTPSProxy, kv.HTTPSPort) : '';
+  const socksUrl = kv.SOCKSEnable === '1' ? formatProxyHostPort('socks5h:', kv.SOCKSProxy, kv.SOCKSPort) : '';
+
+  const candidates = String(targetProtocol || 'https:').toLowerCase() === 'http:'
+    ? [httpUrl, httpsUrl, socksUrl]
+    : [httpsUrl, httpUrl, socksUrl];
+
+  for (const candidateUrl of candidates) {
+    if (!candidateUrl) continue;
+    const validated = parseAndValidateProxyUrl(candidateUrl);
+    if (!validated.ok) continue;
+    return {
+      enabled: true,
+      httpProxy: validated.value,
+      noProxy: mergeNoProxyLists(exceptions.join(','), DEFAULT_NO_PROXY),
+      source: 'macos_system_proxy'
+    };
+  }
+  return { enabled: false };
+}
+
+/**
+ * 探测环境变量中的代理设置（用于启动器或系统已注入 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY 时兜底）
+ */
+function detectEnvProxyConfig(env = process.env, targetProtocol = 'https:') {
+  if (!env || typeof env !== 'object') return { enabled: false };
+  const proto = String(targetProtocol || 'https:').toLowerCase();
+  const candidates = proto === 'http:'
+    ? [env.HTTP_PROXY, env.http_proxy, env.ALL_PROXY, env.all_proxy]
+    : [env.HTTPS_PROXY, env.https_proxy, env.ALL_PROXY, env.all_proxy, env.HTTP_PROXY, env.http_proxy];
+
+  for (const rawCandidate of candidates) {
+    if (!rawCandidate || typeof rawCandidate !== 'string' || !rawCandidate.trim()) continue;
+    const validated = parseAndValidateProxyUrl(rawCandidate);
+    if (!validated.ok) continue;
+    return {
+      enabled: true,
+      httpProxy: validated.value,
+      noProxy: mergeNoProxyLists(env.NO_PROXY || env.no_proxy || '', DEFAULT_NO_PROXY),
+      source: 'env_proxy'
+    };
+  }
+  return { enabled: false };
+}
+
+/**
+ * 读取 macOS 系统代理（`scutil --proxy`），带短时内存缓存以防频繁衍生子进程
+ */
+function detectMacSystemProxy(options = {}) {
+  const platform = options.platform || process.platform;
+  if (platform !== 'darwin') return { enabled: false };
+  const targetProtocol = options.targetProtocol || 'https:';
+  const customExec = typeof options._execFileSync === 'function' ? options._execFileSync : null;
+  const nowMs = Date.now();
+
+  let rawText = null;
+  if (!customExec && macScutilProxyCache.rawText !== null && (nowMs - macScutilProxyCache.fetchedAtMs) < MAC_SYSTEM_PROXY_CACHE_TTL_MS) {
+    rawText = macScutilProxyCache.rawText;
+  } else {
+    try {
+      const execFn = customExec || require('child_process').execFileSync;
+      rawText = String(execFn('/usr/sbin/scutil', ['--proxy'], { encoding: 'utf8', timeout: 2500 }) || '');
+      if (!customExec) {
+        macScutilProxyCache = { rawText, fetchedAtMs: nowMs };
+      }
+    } catch {
+      if (!customExec) {
+        macScutilProxyCache = { rawText: '', fetchedAtMs: nowMs };
+      }
+      return { enabled: false };
+    }
+  }
+  return parseMacScutilProxyOutput(rawText, targetProtocol);
+}
+
 /**
  * 将探测到的代理配置应用到指定环境变量对象中
  * overrideExisting=true 时用配置值强行覆盖父环境/loginShellEnv 的残留或冲突代理变量
@@ -585,13 +709,43 @@ function requestWithProxyTunnel(urlStr, options = {}) {
       const stage = options.stage || 'request';
 
       const explicitProxy = options.proxyUrl ? normalizeProxyUrl(options.proxyUrl) : '';
-      const proxyInfo = options.useProxy === false
-        ? null
-        : (explicitProxy
-          ? { enabled: true, httpProxy: explicitProxy, noProxy: options.noProxy ?? DEFAULT_NO_PROXY }
-          : detectProxyConfig(options.proxyConfigOptions || {}));
-
       const loopback = isLoopbackHost(parsedUrl.hostname);
+      const hasExplicitCfgPath = Boolean(options.proxyConfigOptions && (options.proxyConfigOptions.configPath || options.proxyConfigOptions.candidates));
+      const canUseFallback = !loopback
+        && options.allowSystemProxyFallback !== false
+        && (!hasExplicitCfgPath || options.allowSystemProxyFallback === true);
+
+      let proxyInfo = null;
+      let resolvedSource = 'direct';
+      if (options.useProxy === false) {
+        resolvedSource = 'disabled';
+      } else if (explicitProxy) {
+        proxyInfo = { enabled: true, httpProxy: explicitProxy, noProxy: options.noProxy ?? DEFAULT_NO_PROXY };
+        resolvedSource = 'explicit_proxy';
+      } else {
+        const pluginProxy = detectProxyConfig(options.proxyConfigOptions || {});
+        if (pluginProxy && pluginProxy.enabled && pluginProxy.httpProxy) {
+          proxyInfo = pluginProxy;
+          resolvedSource = 'plugin_config';
+        } else if (canUseFallback) {
+          const envProxy = detectEnvProxyConfig(options.env || process.env, parsedUrl.protocol);
+          if (envProxy && envProxy.enabled && envProxy.httpProxy) {
+            proxyInfo = envProxy;
+            resolvedSource = 'env_proxy';
+          } else {
+            const macProxy = detectMacSystemProxy({
+              platform: options.platform,
+              targetProtocol: parsedUrl.protocol,
+              _execFileSync: options._execFileSync
+            });
+            if (macProxy && macProxy.enabled && macProxy.httpProxy) {
+              proxyInfo = macProxy;
+              resolvedSource = 'macos_system_proxy';
+            }
+          }
+        }
+      }
+
       const pluginProxyConfigured = Boolean(!loopback && proxyInfo && proxyInfo.enabled && proxyInfo.httpProxy);
       const bypassMatched = loopback
         ? true
@@ -601,13 +755,24 @@ function requestWithProxyTunnel(urlStr, options = {}) {
         : null;
       const willUseProxyTunnel = Boolean(pluginProxyConfigured && !bypassMatched);
 
+      let diagProxySource = 'direct';
+      if (loopback) {
+        diagProxySource = 'loopback_direct';
+      } else if (options.useProxy === false) {
+        diagProxySource = 'disabled';
+      } else if (willUseProxyTunnel) {
+        diagProxySource = resolvedSource;
+      } else if (bypassMatched) {
+        diagProxySource = resolvedSource === 'env_proxy'
+          ? 'env_bypass'
+          : (resolvedSource === 'macos_system_proxy' ? 'system_bypass' : 'plugin_bypass');
+      }
+
       const diag = {
         stage,
         targetHost: parsedUrl.hostname,
         targetPort,
-        proxySource: loopback
-          ? 'loopback_direct'
-          : (willUseProxyTunnel ? (explicitProxy ? 'explicit_proxy' : 'plugin_config') : (bypassMatched ? 'plugin_bypass' : (options.useProxy === false ? 'disabled' : 'direct'))),
+        proxySource: diagProxySource,
         proxyProtocol: parsedProxy?.ok ? parsedProxy.protocol : 'direct',
         proxyEndpoint: (pluginProxyConfigured && !bypassMatched) ? redactProxyUrl(proxyInfo.httpProxy) : null,
         bypassMatched,
@@ -1142,6 +1307,9 @@ module.exports = {
   requestWithProxyTunnel,
   getProxyCandidatePaths,
   detectProxyConfig,
+  parseMacScutilProxyOutput,
+  detectEnvProxyConfig,
+  detectMacSystemProxy,
   applyProxyEnvironment,
   buildCliProxyEnv,
   resolveAntigravityExecutable,

@@ -28065,14 +28065,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           topRow.className = 'quota-subcard-row';
           const left = document.createElement('span');
           left.className = 'quota-acct-email';
+          const formatAccountTierUiLabel = (rawName, rawId) => {
+            const nameStr = String(rawName || '').trim();
+            const idStr = String(rawId || '').trim();
+            const isRawTierId = (val) => /^(?:g1-[a-z0-9-]+-tier|(?:free|standard|pro|plus|ultra)-tier|teams_tier_[a-z0-9_]+)$/i.test(val);
+            if (nameStr && nameStr !== '未知' && !isRawTierId(nameStr)) return nameStr;
+            for (const cand of [idStr, nameStr]) {
+              if (!cand || cand === '未知') continue;
+              const lower = cand.toLowerCase();
+              if (/ultra.*20x|20x.*ultra/i.test(lower)) return 'Google AI Ultra 20x';
+              if (/ultra.*5x|5x.*ultra/i.test(lower)) return 'Google AI Ultra 5x';
+              if (/ultra/i.test(lower)) return 'Google AI Ultra';
+              if (/^g1-pro-tier$|teams_tier_pro|\bpro\b/i.test(lower)) return 'Google AI Pro';
+              if (/^g1-plus-tier$|teams_tier_plus|\bplus\b/i.test(lower)) return 'Google AI Plus';
+              if (/^(free|standard)-tier$|teams_tier_free/i.test(lower)) return 'Free';
+            }
+            return (nameStr && nameStr !== '未知') ? nameStr : idStr;
+          };
           const resolveAccountTierLabel = (a) => {
             if (!a) return '';
             const curEmail = ANTIGRAVITY_TOKEN_DATA.planStatus?.email;
             if (a.isActive && curEmail && (typeof normalizeEmail === 'function' ? normalizeEmail(a.email) === normalizeEmail(curEmail) : a.email === curEmail)) {
               const curName = ANTIGRAVITY_TOKEN_DATA.planStatus?.tierName;
-              if (curName && curName !== '未知') return curName;
+              if (curName && curName !== '未知') return formatAccountTierUiLabel(curName, a.tierId);
             }
-            return a.tierName || a.tierId || '';
+            return formatAccountTierUiLabel(a.tierName || a.quotaSnapshot?.planTierName || a.quotaSnapshot?.planStatus?.tierName, a.tierId);
           };
           const accTierLabel = resolveAccountTierLabel(acc);
           const dispLabelEmail = preferMasked ? (acc.maskedEmail || acc.email) : acc.email;
@@ -28185,7 +28202,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             const detailParts = [];
             if (meta?.stage) detailParts.push(meta.stage);
             if (meta?.targetHost) detailParts.push(meta.targetHost);
-            if (meta?.httpStatus != null) detailParts.push(`HTTP ${meta.httpStatus}`);
+            if (meta?.httpStatus != null && Number(meta.httpStatus) > 0) detailParts.push(`HTTP ${meta.httpStatus}`);
             const translatedErr = typeof translateBackendText === 'function' ? translateBackendText(acc.lastQuotaError) : acc.lastQuotaError;
             const detailStr = detailParts.length ? `[${detailParts.join(' · ')}] ${translatedErr}` : translatedErr;
             errRow.textContent = t('accounts.quotaStageErr', { detail: detailStr });
@@ -28243,6 +28260,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } else if (lr?.toEmail) {
       resolvedNote = t('accounts.lastSwitchedTo', { email: lr.toEmail });
     }
+    if (!resolvedNote && ov.autoSwitch?.enabled && dispState.key === 'watching' && hasLiveHttpBridge() && typeof window?.contextMeterAPI?.accountsAction !== 'function') {
+      resolvedNote = t('accounts.liveModeManualRestartHint');
+    }
 
     if (lastNote) lastNote.textContent = resolvedNote;
     if (tabReasonEl) {
@@ -28260,7 +28280,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (tabRuleEl) {
       const candsLen = Array.isArray(activeRuleCfg?.candidates) ? activeRuleCfg.candidates.length : 0;
-      tabRuleEl.textContent = `${liveRuleSummary.text} · ${candsLen}`;
+      tabRuleEl.textContent = `${liveRuleSummary.text} · ${t('accounts.ruleCandidatesCount', { count: candsLen })}`;
     }
     if (!editingDraft) {
       const cfg = ov.autoSwitch || {};
@@ -28645,11 +28665,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       const isOk = out.ok === true;
       const isPartialOAuthQuotaWarn = isOk && action === 'oauth_login' && out.quotaOk === false && Boolean(out.quotaError);
-      const rawFb = isPartialOAuthQuotaWarn
+      let rawFb = isPartialOAuthQuotaWarn
         ? `${out.account?.email ? `${out.account.email} ` : ''}${translateBackendText(out.quotaError)}`
         : (isOk
           ? (out.message || t('accounts.actionDone'))
           : (out.error || out.message || t('accounts.actionFail')));
+      if (!isOk && action === 'refresh_quota' && extraPayload?.email) {
+        const targetNorm = typeof normalizeEmail === 'function'
+          ? normalizeEmail(extraPayload.email)
+          : String(extraPayload.email).trim().toLowerCase();
+        const accts = Array.isArray(accountsUiState.overview?.accounts) ? accountsUiState.overview.accounts : [];
+        const matchedAcc = accts.find((a) => {
+          const accEmail = typeof normalizeEmail === 'function'
+            ? normalizeEmail(a?.email)
+            : String(a?.email || '').trim().toLowerCase();
+          return Boolean(targetNorm && accEmail === targetNorm);
+        });
+        if (matchedAcc?.lastQuotaError) {
+          rawFb = t('accounts.refreshSingleFailed', { email: matchedAcc.maskedEmail || extraPayload.email });
+        }
+      }
       accountsUiState.feedback = typeof translateBackendText === 'function' ? translateBackendText(rawFb) : rawFb;
       accountsUiState.feedbackTone = isOk ? (isPartialOAuthQuotaWarn || out.restartPending ? 'info' : 'success') : 'error';
       if (action === 'switch' && isOk && !out.restartPending) {

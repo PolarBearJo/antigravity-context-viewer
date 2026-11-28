@@ -419,6 +419,50 @@ function deriveTrustedAutoSwitchQuotaContext({ res = null, raw = null, activeEma
   };
 }
 
+function normalizeOptionalHttpStatus(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+const KNOWN_TIER_DISPLAY_NAMES = Object.freeze({
+  'g1-pro-tier': 'Google AI Pro',
+  'teams_tier_pro': 'Google AI Pro',
+  'g1-plus-tier': 'Google AI Plus',
+  'teams_tier_plus': 'Google AI Plus',
+  'g1-ultra-tier': 'Google AI Ultra',
+  'teams_tier_ultra': 'Google AI Ultra',
+  'free-tier': 'Free',
+  'standard-tier': 'Free',
+  'teams_tier_free': 'Free'
+});
+
+function formatAccountTierDisplayName(rawName, rawTierId = null) {
+  const cleanName = String(rawName || '').trim();
+  const cleanId = String(rawTierId || '').trim();
+  const looksLikeRawId = (val) => /^(?:g1-[a-z0-9-]+-tier|(?:free|standard|pro|plus|ultra)-tier|teams_tier_[a-z0-9_]+)$/i.test(val);
+
+  if (cleanName && cleanName !== '未知' && !looksLikeRawId(cleanName)) {
+    return cleanName;
+  }
+
+  for (const candidate of [cleanId, cleanName]) {
+    if (!candidate || candidate === '未知') continue;
+    const lower = candidate.toLowerCase();
+    if (KNOWN_TIER_DISPLAY_NAMES[lower]) return KNOWN_TIER_DISPLAY_NAMES[lower];
+    if (/ultra/i.test(lower)) {
+      if (/20x/i.test(lower)) return 'Google AI Ultra 20x';
+      if (/5x/i.test(lower)) return 'Google AI Ultra 5x';
+      return 'Google AI Ultra';
+    }
+    if (/^g1-pro-tier$|teams_tier_pro|\bpro\b/i.test(lower)) return 'Google AI Pro';
+    if (/^g1-plus-tier$|teams_tier_plus|\bplus\b/i.test(lower)) return 'Google AI Plus';
+    if (/^(free|standard)-tier$|teams_tier_free/i.test(lower)) return 'Free';
+  }
+
+  return (cleanName && cleanName !== '未知') ? cleanName : (cleanId || null);
+}
+
 /**
  * 清理账号诊断信息中的一切敏感字段（授权码、Token、Secret、URL 查询参数等），仅保留阶段/主机/状态等排障元数据。
  */
@@ -436,7 +480,7 @@ function redactAccountDiagnosticEntry(entry = {}) {
     proxySource: entry.proxySource || 'direct',
     proxyProtocol: entry.proxyProtocol || 'direct',
     proxyEndpoint: cleanProxy,
-    httpStatus: Number.isFinite(Number(entry.httpStatus)) ? Number(entry.httpStatus) : null,
+    httpStatus: normalizeOptionalHttpStatus(entry.httpStatus),
     errorCode: entry.errorCode ? String(entry.errorCode) : null,
     ok: Boolean(entry.ok),
     message: cleanMsg.slice(0, 300)
@@ -1488,6 +1532,7 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
     try { targetHost = new URL(baseUrl).hostname; } catch { }
     let projectId = options.projectId || '';
     let tierId = null;
+    let tierDisplayName = null;
     try {
       const loadRes = await fetchJsonWithProxy(`${baseUrl}/v1internal:loadCodeAssist`, {
         method: 'POST',
@@ -1511,6 +1556,7 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
           projectId = loadRes.json.cloudaicompanionProject.id;
         }
         tierId = loadRes.json.paidTier?.id || loadRes.json.currentTier?.id || null;
+        tierDisplayName = loadRes.json.paidTier?.name || loadRes.json.currentTier?.name || null;
       } else if (loadRes.status === 401 || loadRes.status === 403) {
         const err = attachStageErrorMeta(
           new Error(`CloudCode 鉴权失效 (HTTP ${loadRes.status})`),
@@ -1558,7 +1604,7 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
       throw err;
     }
 
-    return { projectId, tierId, availRes, summaryRes, targetHost };
+    return { projectId, tierId, tierDisplayName, availRes, summaryRes, targetHost };
   };
 
   let reqRes;
@@ -1569,7 +1615,7 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
     reqRes = await tryRequest(CLOUDCODE_PROD_URL);
   }
 
-  const { projectId, tierId, availRes, summaryRes } = reqRes;
+  const { projectId, tierId, tierDisplayName, availRes, summaryRes } = reqRes;
   const modelsObj = availRes.json?.models && typeof availRes.json.models === 'object' ? availRes.json.models : {};
   const agentSorts = Array.isArray(availRes.json?.agentModelSorts) && availRes.json.agentModelSorts.length > 0
     ? new Set(availRes.json.agentModelSorts.map(s => String(s).trim().toLowerCase()))
@@ -1611,7 +1657,13 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
   const userStatusCompat = {
     userStatus: {
       email: options.email || '',
-      planStatus: tierId ? { planInfo: { planName: tierId } } : undefined,
+      userTier: (tierId || tierDisplayName)
+        ? {
+          ...(tierId ? { id: tierId } : {}),
+          ...(tierDisplayName ? { name: tierDisplayName } : {})
+        }
+        : undefined,
+      planStatus: (tierDisplayName || tierId) ? { planInfo: { planName: tierDisplayName || tierId } } : undefined,
       cascadeModelConfigData: { clientModelConfigs }
     }
   };
@@ -1625,7 +1677,7 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
   return {
     projectId: projectId || null,
     tierId,
-    tierName: snapshot?.planStatus?.tierName || tierId || null,
+    tierName: formatAccountTierDisplayName(snapshot?.planTierName || snapshot?.planStatus?.tierName || tierDisplayName, tierId),
     snapshot,
     fetchedAtMs: nowMs
   };
@@ -1874,7 +1926,7 @@ function createAccountsManager(options = {}) {
       authInvalid: Boolean(rec.authInvalid),
       authError: rec.authError || null,
       tierId: rec.tierId || null,
-      tierName: rec.tierName || rec.quotaSnapshot?.planStatus?.tierName || null,
+      tierName: formatAccountTierDisplayName(rec.tierName || rec.quotaSnapshot?.planTierName || rec.quotaSnapshot?.planStatus?.tierName, rec.tierId),
       projectId: rec.projectId || null,
       quotaSnapshot: rec.quotaSnapshot || null,
       lastQuotaUpdatedAtMs: rec.lastQuotaUpdatedAtMs || null,
@@ -1902,6 +1954,7 @@ function createAccountsManager(options = {}) {
       },
       projectId: data.projectId ?? prev.projectId ?? null,
       tierId: data.tierId ?? prev.tierId ?? null,
+      tierName: data.tierName ?? prev.tierName ?? null,
       quotaSnapshot: data.quotaSnapshot !== undefined ? data.quotaSnapshot : (prev.quotaSnapshot || null),
       lastQuotaUpdatedAtMs: data.lastQuotaUpdatedAtMs ?? prev.lastQuotaUpdatedAtMs ?? null,
       lastQuotaError: data.lastQuotaError !== undefined ? data.lastQuotaError : (prev.lastQuotaError || null),
@@ -1963,7 +2016,15 @@ function createAccountsManager(options = {}) {
       const fromEmailNorm = normalizeEmail(pending.fromEmail || '');
       const isNewProcess = pending.pid !== process.pid;
       const elapsedSinceStartMs = now - Number(pending.atMs || 0);
-      const verified = isNewProcess && Boolean(targetEmailNorm) && hostEmail === targetEmailNorm;
+      const manualRestartEmailSwitched = Boolean(
+        pending.manualRestartRequired
+        && targetEmailNorm
+        && hostEmail === targetEmailNorm
+        && (!fromEmailNorm || targetEmailNorm !== fromEmailNorm)
+      );
+      const verified = (isNewProcess || manualRestartEmailSwitched)
+        && Boolean(targetEmailNorm)
+        && hostEmail === targetEmailNorm;
       const newProcessWrongAccount = isNewProcess && Boolean(hostEmail) && hostEmail !== targetEmailNorm && elapsedSinceStartMs >= 25000;
       const timedOut = elapsedSinceStartMs >= 120000;
       if (!verified && !newProcessWrongAccount && !timedOut) {
@@ -2838,7 +2899,10 @@ function createAccountsManager(options = {}) {
 
         targetRec.projectId = quotaData.projectId ?? targetRec.projectId;
         targetRec.tierId = quotaData.tierId ?? targetRec.tierId;
-        targetRec.tierName = quotaData.tierName || quotaData.snapshot?.planStatus?.tierName || targetRec.tierName || null;
+        targetRec.tierName = formatAccountTierDisplayName(
+          quotaData.tierName || quotaData.snapshot?.planTierName || quotaData.snapshot?.planStatus?.tierName || targetRec.tierName,
+          targetRec.tierId
+        );
         targetRec.quotaSnapshot = quotaData.snapshot;
         targetRec.lastQuotaUpdatedAtMs = quotaData.fetchedAtMs || nowMs;
         targetRec.lastQuotaError = null;
@@ -2854,7 +2918,7 @@ function createAccountsManager(options = {}) {
           flow: 'refresh_quota',
           stage: e.stage || 'quota_fetch',
           targetHost: e.targetHost || 'cloudcode-pa.googleapis.com',
-          httpStatus: Number.isFinite(Number(e.httpStatus)) ? Number(e.httpStatus) : null,
+          httpStatus: normalizeOptionalHttpStatus(e.httpStatus),
           proxySource: e.proxySource || null,
           proxyEndpoint: e.proxyEndpoint || null,
           errorCode: e.errorCode || e.code || null,
@@ -2915,7 +2979,10 @@ function createAccountsManager(options = {}) {
       rec.lastQuotaUpdatedAtMs = nowMs;
       rec.lastQuotaError = hostQuotaResult.error || null;
       if (!hostQuotaResult.error) rec.lastQuotaErrorMeta = null;
-      if (hostQuotaResult.planStatus?.tierName) rec.tierId = hostQuotaResult.planStatus.tierName;
+      if (hostQuotaResult.planStatus?.tierId) rec.tierId = hostQuotaResult.planStatus.tierId;
+      if (hostQuotaResult.planStatus?.tierName && hostQuotaResult.planStatus.tierName !== '未知') {
+        rec.tierName = formatAccountTierDisplayName(hostQuotaResult.planStatus.tierName, rec.tierId);
+      }
       rec.lastUsedAtMs = nowMs;
       if (accountSwitched) {
         closeActiveAccountSessions(store, nowMs);

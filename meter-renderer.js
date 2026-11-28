@@ -23310,6 +23310,9 @@ const PANEL_I18N = {
   'accounts.blockedReason.pending_debounce': { 'zh-CN': '已触发阈值 · 防抖确认中', 'zh-TW': '已觸發閾值 · 防抖確認中', en: 'Threshold met · Debouncing' },
   'accounts.blockedReason.multi_window_open': { 'zh-CN': '检测到多个活跃窗口，等待仅剩单个空闲窗口后重启切换', 'zh-TW': '偵測到多個活躍視窗，等待僅剩單個閒置視窗後重啟切換', en: 'Multiple active windows open. Waiting for a single idle window to restart and switch.' },
   'accounts.blockedReason.live_mode_cannot_auto_restart': { 'zh-CN': '免改盘模式下无法自动重启客户端，请在桌面安装模式下使用或手动重启', 'zh-TW': '免改盤模式下無法自動重啟用戶端，請在桌面安裝模式下使用或手動重啟', en: 'Cannot auto-restart host in patch-free live mode. Restart manually or use installed mode.' },
+  'accounts.liveModeManualRestartHint': { 'zh-CN': '免改盘模式仅监控额度，达阈值后无法自动重启客户端，需手动切号并重启', 'zh-TW': '免改盤模式僅監控額度，達閾值後無法自動重啟用戶端，需手動切號並重啟', en: 'Patch-free live mode monitors quota only; switching accounts requires a manual client restart' },
+  'accounts.ruleCandidatesCount': { 'zh-CN': '候选 {count} 个', 'zh-TW': '候選 {count} 個', en: '{count} candidates' },
+  'accounts.refreshSingleFailed': { 'zh-CN': '{email} 额度刷新失败，详见下方账号卡片', 'zh-TW': '{email} 額度重新整理失敗，詳見下方帳號卡片', en: 'Quota refresh failed for {email}; see account card below' },
   'accounts.lastSwitchedTo': { 'zh-CN': '上次切至 {email}', 'zh-TW': '上次切至 {email}', en: 'Last switched to {email}' },
   'accounts.lastSwitchRolledBack': { 'zh-CN': '已自动回滚：{detail}', 'zh-TW': '已自動回滾：{detail}', en: 'Rolled back: {detail}' },
   'accounts.actionBusy': { 'zh-CN': '正在处理…', 'zh-TW': '處理中…', en: 'Processing…' },
@@ -67308,14 +67311,31 @@ function initCrossSessionInsightsControls() {
           topRow.className = 'quota-subcard-row';
           const left = document.createElement('span');
           left.className = 'quota-acct-email';
+          const formatAccountTierUiLabel = (rawName, rawId) => {
+            const nameStr = String(rawName || '').trim();
+            const idStr = String(rawId || '').trim();
+            const isRawTierId = (val) => /^(?:g1-[a-z0-9-]+-tier|(?:free|standard|pro|plus|ultra)-tier|teams_tier_[a-z0-9_]+)$/i.test(val);
+            if (nameStr && nameStr !== '未知' && !isRawTierId(nameStr)) return nameStr;
+            for (const cand of [idStr, nameStr]) {
+              if (!cand || cand === '未知') continue;
+              const lower = cand.toLowerCase();
+              if (/ultra.*20x|20x.*ultra/i.test(lower)) return 'Google AI Ultra 20x';
+              if (/ultra.*5x|5x.*ultra/i.test(lower)) return 'Google AI Ultra 5x';
+              if (/ultra/i.test(lower)) return 'Google AI Ultra';
+              if (/^g1-pro-tier$|teams_tier_pro|\bpro\b/i.test(lower)) return 'Google AI Pro';
+              if (/^g1-plus-tier$|teams_tier_plus|\bplus\b/i.test(lower)) return 'Google AI Plus';
+              if (/^(free|standard)-tier$|teams_tier_free/i.test(lower)) return 'Free';
+            }
+            return (nameStr && nameStr !== '未知') ? nameStr : idStr;
+          };
           const resolveAccountTierLabel = (a) => {
             if (!a) return '';
             const curEmail = ANTIGRAVITY_TOKEN_DATA.planStatus?.email;
             if (a.isActive && curEmail && (typeof normalizeEmail === 'function' ? normalizeEmail(a.email) === normalizeEmail(curEmail) : a.email === curEmail)) {
               const curName = ANTIGRAVITY_TOKEN_DATA.planStatus?.tierName;
-              if (curName && curName !== '未知') return curName;
+              if (curName && curName !== '未知') return formatAccountTierUiLabel(curName, a.tierId);
             }
-            return a.tierName || a.tierId || '';
+            return formatAccountTierUiLabel(a.tierName || a.quotaSnapshot?.planTierName || a.quotaSnapshot?.planStatus?.tierName, a.tierId);
           };
           const accTierLabel = resolveAccountTierLabel(acc);
           const dispLabelEmail = preferMasked ? (acc.maskedEmail || acc.email) : acc.email;
@@ -67428,7 +67448,7 @@ function initCrossSessionInsightsControls() {
             const detailParts = [];
             if (meta?.stage) detailParts.push(meta.stage);
             if (meta?.targetHost) detailParts.push(meta.targetHost);
-            if (meta?.httpStatus != null) detailParts.push(`HTTP ${meta.httpStatus}`);
+            if (meta?.httpStatus != null && Number(meta.httpStatus) > 0) detailParts.push(`HTTP ${meta.httpStatus}`);
             const translatedErr = typeof translateBackendText === 'function' ? translateBackendText(acc.lastQuotaError) : acc.lastQuotaError;
             const detailStr = detailParts.length ? `[${detailParts.join(' · ')}] ${translatedErr}` : translatedErr;
             errRow.textContent = t('accounts.quotaStageErr', { detail: detailStr });
@@ -67486,6 +67506,9 @@ function initCrossSessionInsightsControls() {
     } else if (lr?.toEmail) {
       resolvedNote = t('accounts.lastSwitchedTo', { email: lr.toEmail });
     }
+    if (!resolvedNote && ov.autoSwitch?.enabled && dispState.key === 'watching' && hasLiveHttpBridge() && typeof window?.contextMeterAPI?.accountsAction !== 'function') {
+      resolvedNote = t('accounts.liveModeManualRestartHint');
+    }
 
     if (lastNote) lastNote.textContent = resolvedNote;
     if (tabReasonEl) {
@@ -67503,7 +67526,7 @@ function initCrossSessionInsightsControls() {
     }
     if (tabRuleEl) {
       const candsLen = Array.isArray(activeRuleCfg?.candidates) ? activeRuleCfg.candidates.length : 0;
-      tabRuleEl.textContent = `${liveRuleSummary.text} · ${candsLen}`;
+      tabRuleEl.textContent = `${liveRuleSummary.text} · ${t('accounts.ruleCandidatesCount', { count: candsLen })}`;
     }
     if (!editingDraft) {
       const cfg = ov.autoSwitch || {};
@@ -67888,11 +67911,26 @@ function initCrossSessionInsightsControls() {
       }
       const isOk = out.ok === true;
       const isPartialOAuthQuotaWarn = isOk && action === 'oauth_login' && out.quotaOk === false && Boolean(out.quotaError);
-      const rawFb = isPartialOAuthQuotaWarn
+      let rawFb = isPartialOAuthQuotaWarn
         ? `${out.account?.email ? `${out.account.email} ` : ''}${translateBackendText(out.quotaError)}`
         : (isOk
           ? (out.message || t('accounts.actionDone'))
           : (out.error || out.message || t('accounts.actionFail')));
+      if (!isOk && action === 'refresh_quota' && extraPayload?.email) {
+        const targetNorm = typeof normalizeEmail === 'function'
+          ? normalizeEmail(extraPayload.email)
+          : String(extraPayload.email).trim().toLowerCase();
+        const accts = Array.isArray(accountsUiState.overview?.accounts) ? accountsUiState.overview.accounts : [];
+        const matchedAcc = accts.find((a) => {
+          const accEmail = typeof normalizeEmail === 'function'
+            ? normalizeEmail(a?.email)
+            : String(a?.email || '').trim().toLowerCase();
+          return Boolean(targetNorm && accEmail === targetNorm);
+        });
+        if (matchedAcc?.lastQuotaError) {
+          rawFb = t('accounts.refreshSingleFailed', { email: matchedAcc.maskedEmail || extraPayload.email });
+        }
+      }
       accountsUiState.feedback = typeof translateBackendText === 'function' ? translateBackendText(rawFb) : rawFb;
       accountsUiState.feedbackTone = isOk ? (isPartialOAuthQuotaWarn || out.restartPending ? 'info' : 'success') : 'error';
       if (action === 'switch' && isOk && !out.restartPending) {
@@ -68535,7 +68573,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'e641467a487ac4be',
+    buildId: '1fc2a9b864558f42',
     version: METER_RENDERER_VERSION,
     ensureAlive: () => {
       if (state.disposed) return false;
