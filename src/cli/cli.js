@@ -1878,7 +1878,7 @@ const CLI_VALUE_FLAGS = new Set([
   '--path', '--backup', '--port', '--proxy-url', '--bypass', '--out', '--name',
   '--mode', '--limit', '--tier', '--title', '--context',
   '--account', '-a', '--model', '--session', '--cwd', '--interval', '--cli-path',
-  '--ag-dir', '--cli-dir', '--state-dir'
+  '--ag-dir', '--cli-dir', '--state-dir', '--proxy-script'
 ]);
 
 const CLI_BOOLEAN_FLAGS = new Set([
@@ -1953,6 +1953,8 @@ function printUsage() {
 function parseCliArgs(args = []) {
   let cmd = null;
   let positionalExtraCount = 0;
+  let cliTarget = false;
+  let hasProxyScript = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = String(args[i] ?? '');
@@ -1961,13 +1963,16 @@ function parseCliArgs(args = []) {
     }
     if (a.startsWith('-')) {
       if (CLI_VALUE_FLAGS.has(a)) {
-        if (i + 1 >= args.length) {
+        const value = args[i + 1];
+        if (value === undefined || String(value).startsWith('--') || CLI_VALUE_FLAGS.has(value) || value === '-h') {
           return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'missing_value', unknownArg: a };
         }
+        if (a === '--proxy-script') hasProxyScript = true;
         i++;
         continue;
       }
       if (CLI_BOOLEAN_FLAGS.has(a)) {
+        if (a === '--cli') cliTarget = true;
         continue;
       }
       return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'unknown_flag', unknownArg: a };
@@ -1987,7 +1992,15 @@ function parseCliArgs(args = []) {
     return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'unexpected_arg', unknownArg: a };
   }
 
-  return { cmd: cmd || 'install', showHelp: false, exitCode: 0, reason: null, unknownArg: null };
+  cmd ||= 'install';
+  if (cliTarget) {
+    if (cmd === 'install') cmd = 'install-cli';
+    if (cmd === 'restore' || cmd === 'uninstall') cmd = 'restore-cli';
+  }
+  if (hasProxyScript && cmd !== 'install-cli' && cmd !== 'restore-cli') {
+    return { cmd: 'unknown', showHelp: true, exitCode: 1, reason: 'unknown_flag', unknownArg: '--proxy-script' };
+  }
+  return { cmd, showHelp: false, exitCode: 0, reason: null, unknownArg: null };
 }
 
 async function main() {
@@ -2260,10 +2273,15 @@ async function main() {
     }
   } else if (cmd === 'restore' || cmd === 'uninstall') {
     const restoreAll = args.includes('--all');
-    const res = await restore({ path: customPath, force: isForce, ...cdpOptions });
-    // 卸载时同步移除登录自启，避免登录后拉起已不存在的 watch
+    const res = await restore({
+      path: customPath,
+      force: isForce,
+      ...cdpOptions,
+      allowMissingManifest: true,
+      noHotDispose: true
+    });
+    // 先关闭自启，再停 watch，最后清理窗口中的运行实例。
     if (!customPath) {
-      await stopWatchDaemon();
       try {
         const { disableAutostart } = require('../runtime/autostart');
         const aRes = await disableAutostart({});
@@ -2275,8 +2293,11 @@ async function main() {
       } catch (error) {
         console.warn(`⚠️ 登录自启清理失败: ${error.message}`);
       }
+      await stopWatchDaemon();
     }
-    console.log(`✅ 已完成卸载还原: ${res.restored}`);
+    const hotDisposed = await tryHotDispose(cdpOptions);
+    if (res.restored) console.log(`✅ 已完成卸载还原: ${res.restored}`);
+    else console.log('✅ 已完成免改盘模式卸载');
     if (restoreAll) {
       try {
         const { restoreAllEnhance } = require('../installer/meter-enhance');
@@ -2300,13 +2321,11 @@ async function main() {
       }
     }
     console.log('📦 模块清理与运行时状态说明:');
-    console.log(`   - 磁盘处理方式: ${res.inPlaceCleaned ? '原位手术刀精准解构（保留宿主第三方修改）' : '官方原版备份整包还原'}`);
-    console.log('   - 磁盘清理状态:');
-    console.log('     * ⚡ 上下文与 Token 监控: 磁盘代码已移除');
-    console.log('     * 🇨🇳 客户端界面汉化: 磁盘注入已移除');
-    console.log('     * 🌐 免 TUN 网络直连: 磁盘代理拦截已移除');
+    if (res.restored) {
+      console.log(`   - 磁盘处理方式: ${res.inPlaceCleaned ? '原位移除插件文件' : '官方原版备份整包还原'}`);
+    }
     console.log('   - 运行中残留与重启说明:');
-    console.log(`     * 上下文监控: ${res.hotDisposed ? '已通过 CDP 即时销毁运行实例' : '运行实例需重启客户端彻底清理'}`);
+    console.log(`     * 上下文监控: ${hotDisposed ? '已通过 CDP 即时销毁运行实例' : '运行实例需重启客户端彻底清理'}`);
     console.log('     * 界面汉化: 运行中已渲染 DOM 受客户端页面内存缓存影响，需完全重启客户端彻底恢复纯净英文');
     console.log('     * 代理环境: 运行中进程已加载的 process.env 环境变量与 Electron session 代理无法即时热撤销，必须完全重启客户端以彻底退出代理环境');
   } else if (cmd === 'unlock-status') {
@@ -2817,7 +2836,7 @@ async function main() {
     // 5. 严格防串线约束：若绑定尚未建立，保持 currentSession = null，显示等待当前会话，严禁借用其他会话数字
     const line = formatCliStatusLine(currentSession);
     process.stdout.write(line + '\n');
-  } else if (cmd === 'install-cli' || (cmd === 'install' && isCliTarget)) {
+  } else if (cmd === 'install-cli') {
     const { installCliAdapter } = require('./meter-cli-adapter');
     const proxyArg = args.includes('--proxy-script') ? args[args.indexOf('--proxy-script') + 1] : undefined;
     const res = installCliAdapter({ proxyScript: proxyArg });
@@ -2828,7 +2847,7 @@ async function main() {
     console.log(`   - 代理入口脚本: ${res.proxyScript} (已备份至 ${path.basename(res.backupPath)})`);
     console.log(`   - 状态行联动: ${res.statusLineConfigured ? `已注入 ${res.settingsPath}` : '未配置'}`);
     console.log(`   - 终端生效: 普通 CMD / PowerShell 直接输入 agy 即可在窗口标题栏与状态行实时常驻显示上下文！`);
-  } else if (cmd === 'restore-cli' || (cmd === 'restore' && isCliTarget)) {
+  } else if (cmd === 'restore-cli') {
     const { restoreCliAdapter } = require('./meter-cli-adapter');
     const proxyArg = args.includes('--proxy-script') ? args[args.indexOf('--proxy-script') + 1] : undefined;
     const res = restoreCliAdapter({ proxyScript: proxyArg });

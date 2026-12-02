@@ -6718,7 +6718,7 @@
    * @param {Object} dailyMap - 每日记录映射
    * @param {string[]} dateKeys - 参与统计的日期键列表 (YYYY-MM-DD)
    * @param {string} [modelKey='gemini-3.8-flash'] - 参考模型标识
-   * @param {Object} [options={}] - 配置参数 (mode, pricingDate, todayStr)
+   * @param {Object} [options={}] - 配置参数 (mode, pricingDate, todayStr, startDate)。指定 startDate 时按截至 todayStr 的完整自然日区间统计。
    */
   function calculateIntervalCost(dailyMap = {}, dateKeys = [], modelKey = 'gemini-3.8-flash', options = {}) {
     const todayStr = options.todayStr || (new Date().toISOString().slice(0, 10));
@@ -6730,11 +6730,16 @@
     let pastDays = 0;
     let activeDays = 0;
 
+    const startMs = _parseYmdUtcMs(options.startDate);
+    const endMs = _parseYmdUtcMs(todayStr);
+    const hasCalendarRange = Number.isFinite(startMs) && Number.isFinite(endMs);
+    if (hasCalendarRange) {
+      pastDays = Math.max(0, (endMs - startMs) / 86400000 + 1);
+    }
+
     for (const key of dateKeys) {
-      const isFuture = key > todayStr;
-      if (!isFuture) {
-        pastDays++;
-      }
+      if (hasCalendarRange && (key < options.startDate || key > todayStr)) continue;
+      if (!hasCalendarRange && key <= todayStr) pastDays++;
       const rec = dailyMap[key];
       if (rec && rec.total > 0) {
         activeDays++;

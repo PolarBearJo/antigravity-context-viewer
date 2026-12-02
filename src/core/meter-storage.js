@@ -218,7 +218,6 @@ const LOCK_SLEEP_BUF = typeof SharedArrayBuffer === 'function'
   : null;
 
 const DEFAULT_FILE_LOCK_TIMEOUT_MS = 15000;
-const DEFAULT_FILE_LOCK_STALE_MS = 30000;
 const DEFAULT_EMPTY_LOCK_GRACE_MS = 50;
 const DEFAULT_FILE_LOCK_POLL_MS = 15;
 
@@ -280,9 +279,6 @@ function parseLockFileMetadata(raw) {
 }
 
 function tryReclaimStaleFileLock(lockFile, options = {}) {
-  const staleMs = Number.isFinite(Number(options.staleMs)) && Number(options.staleMs) > 0
-    ? Number(options.staleMs)
-    : DEFAULT_FILE_LOCK_STALE_MS;
   const emptyGraceMs = Number.isFinite(Number(options.emptyGraceMs)) && Number(options.emptyGraceMs) >= 0
     ? Number(options.emptyGraceMs)
     : DEFAULT_EMPTY_LOCK_GRACE_MS;
@@ -307,7 +303,6 @@ function tryReclaimStaleFileLock(lockFile, options = {}) {
   }
 
   const meta = parseLockFileMetadata(raw);
-  const lockAgeMs = Math.max(0, nowMs - (meta.createdAtMs || Number(st.mtimeMs) || 0));
 
   if (meta.emptyOrCorrupt) {
     if (Math.max(0, nowMs - (Number(st.mtimeMs) || 0)) >= emptyGraceMs) {
@@ -316,7 +311,8 @@ function tryReclaimStaleFileLock(lockFile, options = {}) {
     return false;
   }
 
-  if (!isLockPidAlive(meta.pid) || lockAgeMs >= staleMs) {
+  // 活跃的持锁进程可能正在执行耗时的账本迁移。
+  if (!isLockPidAlive(meta.pid)) {
     try { fs.unlinkSync(lockFile); return true; } catch { }
   }
   return false;
@@ -358,7 +354,6 @@ function normalizeLockOptions(timeoutOrOptions = DEFAULT_FILE_LOCK_TIMEOUT_MS) {
   if (typeof timeoutOrOptions === 'number') {
     return {
       timeoutMs: timeoutOrOptions,
-      staleMs: DEFAULT_FILE_LOCK_STALE_MS,
       emptyGraceMs: DEFAULT_EMPTY_LOCK_GRACE_MS,
       pollMs: DEFAULT_FILE_LOCK_POLL_MS
     };
@@ -368,9 +363,6 @@ function normalizeLockOptions(timeoutOrOptions = DEFAULT_FILE_LOCK_TIMEOUT_MS) {
     timeoutMs: Number.isFinite(Number(opts.timeoutMs)) && Number(opts.timeoutMs) > 0
       ? Number(opts.timeoutMs)
       : DEFAULT_FILE_LOCK_TIMEOUT_MS,
-    staleMs: Number.isFinite(Number(opts.staleMs)) && Number(opts.staleMs) > 0
-      ? Number(opts.staleMs)
-      : DEFAULT_FILE_LOCK_STALE_MS,
     emptyGraceMs: Number.isFinite(Number(opts.emptyGraceMs)) && Number(opts.emptyGraceMs) >= 0
       ? Number(opts.emptyGraceMs)
       : DEFAULT_EMPTY_LOCK_GRACE_MS,
@@ -413,7 +405,7 @@ async function withFileLockAsync(targetPath, fn, timeoutOrOptions = DEFAULT_FILE
 }
 
 /**
- * 跨进程文件互斥锁（同步版本，供 Worker 线程或同步兼容调用使用；同样支持空锁与过期锁回收）
+ * 跨进程文件互斥锁（同步版本，供 Worker 线程或同步兼容调用使用；同样支持空锁与已退出进程的锁回收）
  */
 function acquireSyncFileLock(targetPath, timeoutOrOptions = DEFAULT_FILE_LOCK_TIMEOUT_MS) {
   const opts = normalizeLockOptions(timeoutOrOptions);

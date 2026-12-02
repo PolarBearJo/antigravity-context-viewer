@@ -16,7 +16,9 @@ const { loadAsarEngine, builtinAsar, collectUnpackedPaths, getStateDir, getAppDa
 const { inspectMacAsarIntegrity } = require('./macos-binary-utils');
 const { discoverAntigravityCdp, createCdpClient } = require('../runtime/local-api');
 const { loadModulesConfig, saveModulesConfig, acquireFileLock, getHostCoreBuildId } = require('../runtime/modules-config');
-const { ASAR_ADDITIONS, WATCH_BUNDLE_FILES } = require('../runtime/runtime-manifest');
+const {
+  ASAR_ADDITIONS, ASAR_BRIDGES, ASAR_REHYDRATE_FILE, ASAR_MANIFEST_FILE, ASAR_PLUGIN_FILES, WATCH_BUNDLE_FILES
+} = require('../runtime/runtime-manifest');
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 const {
   TAGS,
@@ -660,23 +662,24 @@ async function install(options = {}) {
           }
         }
       }
-      // 保留 dist/meter-main.js 与 dist/modules-config.js 薄桥接，兼容宿主注入 require("./meter-main") 及旧检测入口
-      fs.writeFileSync(path.join(staging, 'dist', 'meter-main.js'), "'use strict';\nmodule.exports = require('./src/installer/meter-main');\n", 'utf8');
-      fs.writeFileSync(path.join(staging, 'dist', 'modules-config.js'), "'use strict';\nmodule.exports = require('./src/runtime/modules-config');\n", 'utf8');
-
-      // 拷贝 Post-Compact Rehydration 恢复 Hook 脚本至 ASAR 内部，确保客户端面板可直接离线部署与校验
-      const rehydrateSrcCandidates = [
-        path.join(ROOT_DIR, 'rehydrate', 'rehydrate_after_compact.py'),
-        path.join(ROOT_DIR, 'dist', 'rehydrate', 'rehydrate_after_compact.py')
-      ];
-      const rehydrateSrcP = rehydrateSrcCandidates.find(p => fs.existsSync(p));
-      if (rehydrateSrcP) {
-        const rehydrateDstDir = path.join(staging, 'dist', 'rehydrate');
-        fs.mkdirSync(rehydrateDstDir, { recursive: true });
-        fs.copyFileSync(rehydrateSrcP, path.join(rehydrateDstDir, 'rehydrate_after_compact.py'));
+      // 保留宿主注入和旧检测入口使用的薄桥接。
+      for (const [file, modulePath] of Object.entries(ASAR_BRIDGES)) {
+        const source = `'use strict';\nmodule.exports = require(${JSON.stringify(modulePath)});\n`;
+        fs.writeFileSync(path.join(staging, 'dist', file), source, 'utf8');
       }
 
-      fs.writeFileSync(path.join(staging, 'dist', 'meter-manifest.json'), JSON.stringify({
+      // 包内脚本供客户端面板离线部署。
+      const rehydrateSrcP = [
+        path.join(ROOT_DIR, ASAR_REHYDRATE_FILE),
+        path.join(ROOT_DIR, 'dist', ASAR_REHYDRATE_FILE)
+      ].find(p => fs.existsSync(p));
+      if (rehydrateSrcP) {
+        const target = path.join(staging, 'dist', ASAR_REHYDRATE_FILE);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(rehydrateSrcP, target);
+      }
+
+      fs.writeFileSync(path.join(staging, 'dist', ASAR_MANIFEST_FILE), JSON.stringify({
         version: pkgVersion,
         hostVersion: version,
         updatedAt: new Date().toISOString()
@@ -691,13 +694,11 @@ async function install(options = {}) {
       }
 
       let verified = 0;
-      const allowedChanges = [
-        'dist/utils.js',
-        'dist/preload.js',
-        'dist/meter-manifest.json',
-        'dist/rehydrate/rehydrate_after_compact.py',
-        ...additions.map(f => 'dist/' + f)
-      ].map(p => path.normalize(p));
+      const allowedChanges = new Set([
+        path.join('dist', 'utils.js'),
+        path.join('dist', 'preload.js'),
+        ...ASAR_PLUGIN_FILES.map(file => path.join('dist', file))
+      ]);
       for (const file of originalEntries) {
         const name = path.normalize(file.slice(1));
         let before = null;
@@ -707,11 +708,7 @@ async function install(options = {}) {
         if (!before || before.files || before.link) continue;
         if (!after) throw new Error(`Target missing file after pack: ${name}`);
         if (!!before.unpacked !== !!after.unpacked) throw new Error(`Unpack flag changed: ${name}`);
-        const isAllowed =
-          allowedChanges.includes(name) ||
-          name.startsWith('dist' + path.sep + 'rehydrate' + path.sep) ||
-          name.startsWith('dist' + path.sep + 'assets' + path.sep);
-        if (!isAllowed) {
+        if (!allowedChanges.has(name)) {
           if (!before.unpacked) {
             if (sha(asar.extractFile(sourceArchive, name)) !== sha(asar.extractFile(packed, name))) {
               throw new Error(`Unexpected file change: ${name}`);

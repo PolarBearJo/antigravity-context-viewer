@@ -397,6 +397,12 @@ test('cli.js rejects --help, -h, and unknown args/commands with non-zero exit, p
   const { parseCliArgs } = require('../cli');
 
   assert.equal(parseCliArgs([]).cmd, 'install');
+  assert.equal(parseCliArgs(['install', '--cli']).cmd, 'install-cli');
+  assert.equal(parseCliArgs(['--cli', 'restore']).cmd, 'restore-cli');
+  assert.equal(parseCliArgs(['install', '--path', '--cli']).reason, 'missing_value');
+  assert.equal(parseCliArgs(['install', '--proxy-script', '--cli']).reason, 'missing_value');
+  assert.equal(parseCliArgs(['restore', '--cli', '--proxy-script', 'agy.cmd']).cmd, 'restore-cli');
+  assert.equal(parseCliArgs(['install', '--proxy-script', 'agy.cmd']).showHelp, true);
   assert.equal(parseCliArgs(['--path', 'a.asar']).cmd, 'install');
   assert.equal(parseCliArgs(['status', '--port', '58321']).cmd, 'status');
   assert.equal(parseCliArgs(['proxy:set', 'http://127.0.0.1:7890', '--path', 'a.asar']).cmd, 'proxy:set');
@@ -641,4 +647,26 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('通用卸载在没有 ASAR 安装记录时清理 watch 状态和登录自启', (t) => {
+  const { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-watch-uninstall-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const watchPidFile = path.join(dir, 'watch.pid');
+  fs.writeFileSync(watchPidFile, '0');
+  const script = [
+    "require('./src/runtime/autostart').disableAutostart = async () => ({ ok: true, action: 'disabled' });",
+    "process.argv = [process.execPath, 'cli.js', 'restore'];",
+    "require('./cli').main().catch(error => { console.error(error.message); process.exitCode = 1; });"
+  ].join('\n');
+  const proc = spawnSync(process.execPath, ['-e', script], {
+    cwd: path.resolve(__dirname, '..'),
+    env: { ...process.env, AG_METER_STATE_DIR: dir, AG_METER_TEST_MODE: '1', AG_CDP_PORT: '' },
+    encoding: 'utf8',
+    timeout: 10000
+  });
+  assert.equal(proc.status, 0, proc.stderr);
+  assert.equal(fs.existsSync(watchPidFile), false);
+  assert.match(proc.stdout, /已同步移除登录自启/);
 });

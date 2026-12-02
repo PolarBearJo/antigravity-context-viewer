@@ -8609,6 +8609,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
   const prevArchiveSig = Object.prototype.hasOwnProperty.call(extraContext, 'prevArchiveSig')
     ? extraContext.prevArchiveSig
     : collectTokenHistoryAsync._lastArchiveSig;
+  let persistedArchiveSig = options.readOnly ? prevArchiveSig : archiveSig;
   try {
     const shouldWriteArchive = !options.readOnly && (
       options.agDir ||
@@ -8634,7 +8635,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
         dailyModelMapBySource: modelBreakdown.dailyModelMapBySource,
         modelMetaByKey: modelBreakdown.modelMetaByKey
       };
-      safeWriteJsonSync(archivePathV2, v2Payload);
+      const v2Write = safeWriteJsonSync(archivePathV2, v2Payload);
 
       // 同时写回 v1 格式以保持向下完全兼容
       const v1Payload = {
@@ -8643,9 +8644,12 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
         updatedAt: out.updatedAt,
         dailyMap: dailyMapAll
       };
-      safeWriteJsonSync(archivePathV1, v1Payload);
+      const v1Write = safeWriteJsonSync(archivePathV1, v1Payload);
+      if (!v2Write.ok || !v1Write.ok) persistedArchiveSig = null;
     }
-  } catch { }
+  } catch {
+    persistedArchiveSig = null;
+  }
 
   const { updatedAt: _collectedAt, ...visibleHistory } = out;
   // P1-2：账号标识参与 revision，账号一换必然换哈希，从根上消除串号复用 unchanged
@@ -8656,7 +8660,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
 
   return {
     out,
-    archiveSig,
+    archiveSig: persistedArchiveSig,
     accountKey: currentAccountKey ? String(currentAccountKey) : null,
     stale: false
   };
@@ -8740,9 +8744,7 @@ async function collectTokenHistoryAsync(options = {}) {
     if (!options.agDir && thisScanSeq !== currentScanSequence) {
       return result.out;
     }
-    if (result.archiveSig) {
-      collectTokenHistoryAsync._lastArchiveSig = result.archiveSig;
-    }
+    collectTokenHistoryAsync._lastArchiveSig = result.archiveSig;
     if (canCacheByScope) {
       if (!options.agDir && result.accountKey) collectTokenHistoryAsync._lastAccountEmail = result.accountKey;
       cachedTokenHistory = result.out;

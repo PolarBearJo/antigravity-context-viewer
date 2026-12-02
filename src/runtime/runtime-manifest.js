@@ -62,6 +62,19 @@ const ASAR_ADDITIONS = [
   ...ROOT_RUNTIME_ASSETS
 ];
 
+const ASAR_BRIDGES = {
+  'meter-main.js': './src/installer/meter-main',
+  'modules-config.js': './src/runtime/modules-config'
+};
+const ASAR_REHYDRATE_FILE = 'rehydrate/rehydrate_after_compact.py';
+const ASAR_MANIFEST_FILE = 'meter-manifest.json';
+const ASAR_PLUGIN_FILES = [
+  ...ASAR_ADDITIONS,
+  ...Object.keys(ASAR_BRIDGES),
+  ASAR_REHYDRATE_FILE,
+  ASAR_MANIFEST_FILE
+];
+
 const LIVE_RUNTIME_FILES = [
   'package.json',
   'cli.js',
@@ -70,7 +83,7 @@ const LIVE_RUNTIME_FILES = [
   ...CLI_MODULES.filter((f) => f !== 'src/cli/runtime-check.js'),
   ...INSTALLER_MODULES,
   ...ROOT_RUNTIME_ASSETS,
-  'rehydrate/rehydrate_after_compact.py'
+  ASAR_REHYDRATE_FILE
 ];
 
 const WATCH_BUNDLE_FILES = [
@@ -117,7 +130,7 @@ const RELEASE_COMMON_FILES = [
   ...INSTALLER_MODULES,
   ...ROOT_RUNTIME_ASSETS,
   'rehydrate/README.md',
-  'rehydrate/rehydrate_after_compact.py',
+  ASAR_REHYDRATE_FILE,
   'unlock/README.md',
   'unlock/language-server/README.md',
   'unlock/language-server/patch-language_server.py',
@@ -181,6 +194,10 @@ module.exports = {
   CLI_MODULES,
   INSTALLER_MODULES,
   ASAR_ADDITIONS,
+  ASAR_BRIDGES,
+  ASAR_REHYDRATE_FILE,
+  ASAR_MANIFEST_FILE,
+  ASAR_PLUGIN_FILES,
   LIVE_RUNTIME_FILES,
   WATCH_BUNDLE_FILES,
   HOST_CORE_BUILD_FILES,

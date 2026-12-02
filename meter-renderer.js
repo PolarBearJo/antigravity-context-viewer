@@ -46652,25 +46652,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
 
-    // 聚合全周期各区间预估费用
-    const allDateKeys = Object.keys(ANTIGRAVITY_TOKEN_DATA.dailyMap || {});
-    const nowYmd = todayStr;
-    const thisMonthPrefix = nowYmd.slice(0, 7);
-    const thisYearPrefix = nowYmd.slice(0, 4);
+    // 各区间的日均计入首次使用后的零用量日。
+    const dailyMap = ANTIGRAVITY_TOKEN_DATA.dailyMap || {};
+    const dateKeys = Object.keys(dailyMap);
+    const firstUseDate = getFirstUseDateStr() || todayStr;
+    const monthStart = todayStr.slice(0, 7) + '-01';
+    const yearStart = todayStr.slice(0, 4) + '-01-01';
+    const intervalCost = startDate => calculateIntervalCost(dailyMap, dateKeys, activeCostModel, {
+      mode: activeCostMode,
+      todayStr,
+      startDate: startDate < firstUseDate ? firstUseDate : startDate
+    });
 
-    const todayCostInfo = getDailyModelCost(ANTIGRAVITY_TOKEN_DATA.dailyMap[nowYmd], nowYmd, activeCostModel, { mode: activeCostMode });
-    const todayCostCny = convertToCNY(todayCostInfo.costUSD, 'USD');
-
-    const totalCostAgg = calculateIntervalCost(ANTIGRAVITY_TOKEN_DATA.dailyMap, allDateKeys, activeCostModel, { mode: activeCostMode, todayStr: nowYmd });
-    const totalCostCny = convertToCNY(totalCostAgg.totalCostUSD, 'USD');
-
-    const monthKeys = allDateKeys.filter(k => k.startsWith(thisMonthPrefix) && k <= nowYmd);
-    const monthCostAgg = calculateIntervalCost(ANTIGRAVITY_TOKEN_DATA.dailyMap, monthKeys, activeCostModel, { mode: activeCostMode, todayStr: nowYmd });
-    const monthCostCny = convertToCNY(monthCostAgg.totalCostUSD, 'USD');
-
-    const yearKeys = allDateKeys.filter(k => k.startsWith(thisYearPrefix) && k <= nowYmd);
-    const yearCostAgg = calculateIntervalCost(ANTIGRAVITY_TOKEN_DATA.dailyMap, yearKeys, activeCostModel, { mode: activeCostMode, todayStr: nowYmd });
-    const yearCostCny = convertToCNY(yearCostAgg.totalCostUSD, 'USD');
+    const todayCostInfo = getDailyModelCost(dailyMap[todayStr], todayStr, activeCostModel, { mode: activeCostMode });
+    const totalCostAgg = intervalCost(firstUseDate);
+    const monthCostAgg = intervalCost(monthStart);
+    const yearCostAgg = intervalCost(yearStart);
 
     const tTotalCost = el('t-total-cost');
     const tTodayCost = el('t-today-cost');
@@ -68573,7 +68570,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '1fc2a9b864558f42',
+    buildId: 'ca5042e54290d545',
     version: METER_RENDERER_VERSION,
     ensureAlive: () => {
       if (state.disposed) return false;

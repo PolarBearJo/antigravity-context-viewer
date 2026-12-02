@@ -1946,3 +1946,42 @@ test('Phase 3 (图 5): requestedModel 占位符映射、回退路由保留、短
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+test('用量归档写入失败后，下次扫描重试已有的 v1 和 v2 归档', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-archive-retry-'));
+  const oldAgDir = process.env.AG_DIR;
+  const oldSignature = collector.collectTokenHistoryAsync._lastArchiveSig;
+  process.env.AG_DIR = dir;
+  t.after(() => {
+    if (oldAgDir === undefined) delete process.env.AG_DIR;
+    else process.env.AG_DIR = oldAgDir;
+    collector.collectTokenHistoryAsync._lastArchiveSig = oldSignature;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const options = { useWorker: false, force: true, userStatus: null, includeWsl: false };
+  await collector.collectTokenHistoryAsync(options);
+  const archives = ['v1', 'v2'].map(version => path.join(dir, `token_usage_archive_${version}.json`));
+  assert.ok(archives.every(file => fs.existsSync(file)));
+  collector.collectTokenHistoryAsync._lastArchiveSig = null;
+  const rename = fs.renameSync;
+  let failWrite = true;
+  const writes = [];
+  const mock = t.mock.method(fs, 'renameSync', (src, dst) => {
+    if (archives.includes(dst)) {
+      writes.push(dst);
+      if (failWrite && dst === archives[0]) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    }
+    return rename(src, dst);
+  });
+  await collector.collectTokenHistoryAsync(options);
+  assert.ok(writes.includes(archives[0]));
+  failWrite = false;
+  writes.length = 0;
+  await collector.collectTokenHistoryAsync(options);
+  assert.deepEqual(writes.toSorted(), archives.toSorted());
+  writes.length = 0;
+  await collector.collectTokenHistoryAsync(options);
+  assert.deepEqual(writes, []);
+  mock.mock.restore();
+});

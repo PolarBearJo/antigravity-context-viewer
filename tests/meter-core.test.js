@@ -5770,3 +5770,16 @@ test('会话费用使用混合计价，保留已知费率，仅折算未收录�
   assert.equal(summarizeSessionHybridCost([known, { totalTokens: 1000 }]).latestEstimateUSD, null);
   assert.equal(summarizeSessionHybridCost([known, { isPriced: true, costUSD: 0, inputTokens: 1000 }]).unpricedResidualTokens, 0);
 });
+
+test('费用卡片使用自然日区间计算日均，计入零用量日且过滤范围外记录', () => {
+  const day = { input: 1000000, total: 1000000 };
+  const map = { '2026-11-01': day, '2026-11-10': day, '2026-11-11': day };
+  const result = calculateIntervalCost(map, Object.keys(map), 'gemini-3.8-flash', {
+    startDate: '2026-11-01',
+    todayStr: '2026-11-10'
+  });
+  assert.equal(result.pastDays, 10);
+  assert.equal(result.activeDays, 2);
+  assert.equal(result.dailyAverageUSD, 0.15);
+  assert.equal(result.activeDailyAverageUSD, 0.75);
+});

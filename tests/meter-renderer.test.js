@@ -1592,6 +1592,29 @@ test('all-period reference cost and source switching reactivity on cards & popov
   api.dispose();
 });
 
+test('费用卡片的日均计入两次用量之间的空白日期', () => {
+  class MockDate extends Date {
+    constructor(...args) {
+      super(...(args.length ? args : [2026, 10, 10, 12]));
+    }
+    static now() { return +new MockDate(); }
+  }
+
+  const h = harness(session(), { Date: MockDate });
+  const api = h.sandbox.__AGContextMeter;
+  const day = { total: 1000000, input: 1000000 };
+  try {
+    api.applyTokenHistoryPayload({
+      dailyMap: { '2026-11-01': day, '2026-11-10': day }
+    });
+    for (const key of ['t-total-cost', 't-month-cost', 't-year-cost']) {
+      assert.match(h.elements.get(key).textContent, /日均 \$0\.15/);
+    }
+  } finally {
+    api.dispose();
+  }
+});
+
 test('online update and GitHub entry points: openExternal whitelist enforcement and update popover', async () => {
   let openedUrl = null;
   let checkedUpdateOpts = null;

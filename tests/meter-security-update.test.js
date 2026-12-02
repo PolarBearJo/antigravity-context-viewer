@@ -1659,6 +1659,17 @@ test('专项复核 8：restore 自定义 --path 严格归属校验（反例 C �
       async () => { await restore({ path: targetB }); },
       /与安装记录中的目标.*不一致，拒绝跨目标还原/
     );
+
+    const installation = path.join(process.env.AG_METER_STATE_DIR, 'installation.json');
+    const recorded = fs.readFileSync(installation, 'utf8');
+    fs.copyFileSync(targetA, targetB);
+    await assert.rejects(
+      () => restore({ path: targetB, inPlace: true, force: true }),
+      /拒绝跨目标还原/
+    );
+    const cleaned = await restore({ path: targetB, inPlace: true });
+    assert.equal(cleaned.inPlaceCleaned, true);
+    assert.equal(fs.readFileSync(installation, 'utf8'), recorded);
   } finally {
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
     else delete process.env.AG_METER_STATE_DIR;

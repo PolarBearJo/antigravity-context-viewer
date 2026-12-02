@@ -839,9 +839,10 @@ test('6. 安装器、卸载器与发布打包清单完整包含 rehydrate 模块
 
   assert.equal(manifestSrc.includes("'src/installer/meter-rehydrate.js'"), true);
   assert.equal(installSrc.includes('ASAR_ADDITIONS'), true);
-  assert.equal(installSrc.includes("'dist/rehydrate/rehydrate_after_compact.py'"), true);
-  assert.equal(restoreSrc.includes('ASAR_ADDITIONS'), true);
-  assert.equal(restoreSrc.includes("'rehydrate'"), true);
+  const { ASAR_PLUGIN_FILES } = require('../src/runtime/runtime-manifest');
+  assert.ok(ASAR_PLUGIN_FILES.includes('rehydrate/rehydrate_after_compact.py'));
+  assert.equal(installSrc.includes('ASAR_REHYDRATE_FILE'), true);
+  assert.equal(restoreSrc.includes('ASAR_PLUGIN_FILES'), true);
   assert.equal(pkgRelSrc.includes('RELEASE_COMMON_FILES'), true);
   assert.equal(manifestSrc.includes("'rehydrate/rehydrate_after_compact.py'"), true);
   assert.equal(manifestSrc.includes('AGY-rehydrate-slim-lts-release-v2.md'), false);

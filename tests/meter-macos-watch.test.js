@@ -829,3 +829,43 @@ test('macOS resolvePython 优先级：避开 codex-runtimes 临时路径，优�
     assert.equal(res, codexPy);
   }
 });
+
+test('热卸载仅在 CDP 确认清理运行实例时返回成功', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-hot-dispose-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let disposed = false;
+  const mock = createMockCdpServer({
+    onEvaluate: expression => expression.includes('dispose') && disposed
+  });
+  await new Promise((resolve, reject) => {
+    mock.server.once('error', reject);
+    mock.server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => mock.close());
+  const port = mock.server.address().port;
+  mock.state.pages = [{
+    type: 'page',
+    url: `http://127.0.0.1:${port}/`,
+    webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/target`
+  }];
+  const options = { port, strictPort: true, appDataDir: dir };
+  assert.equal(await cli.tryHotDispose(options), false);
+  disposed = true;
+  assert.equal(await cli.tryHotDispose(options), true);
+
+  const { execFile } = require('node:child_process');
+  const { promisify } = require('node:util');
+  const script = [
+    "require('./src/runtime/autostart').disableAutostart = async () => ({ ok: true });",
+    "process.argv = [process.execPath, 'cli.js', 'restore', '--port', process.argv[1]];",
+    "require('./cli').main().catch(error => { console.error(error.message); process.exitCode = 1; });"
+  ].join('\n');
+  const before = mock.state.evalCount;
+  const { stdout } = await promisify(execFile)(process.execPath, ['-e', script, String(port)], {
+    cwd: path.resolve(__dirname, '..'),
+    env: { ...process.env, APPDATA: dir, AG_METER_STATE_DIR: dir, AG_METER_TEST_MODE: '1', AG_CDP_PORT: '' },
+    timeout: 10000
+  });
+  assert.equal(mock.state.evalCount, before + 1);
+  assert.match(stdout, /已通过 CDP 即时销毁运行实例/);
+});

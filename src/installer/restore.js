@@ -9,7 +9,7 @@ const { getStateDir, getAppDataDir, isIsolatedTestPath, builtinAsar, collectUnpa
 const { discoverAntigravityCdp, createCdpClient } = require('../runtime/local-api');
 const { inspectMacAsarIntegrity } = require('./macos-binary-utils');
 const { acquireFileLock } = require('../runtime/modules-config');
-const { ASAR_ADDITIONS, LEGACY_FLAT_DIST_FILES } = require('../runtime/runtime-manifest');
+const { ASAR_PLUGIN_FILES, LEGACY_FLAT_DIST_FILES } = require('../runtime/runtime-manifest');
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 const {
   TAGS,
@@ -59,17 +59,26 @@ async function tryHotDispose(options = {}) {
 
     const cdp = await discoverAntigravityCdp(options);
     const targets = Array.isArray(cdp.pages) ? cdp.pages : [];
+    let disposed = false;
+    let failed = false;
     for (const target of targets) {
       let cdpClient = null;
       try {
         cdpClient = await createCdpClient(target.webSocketDebuggerUrl, { timeoutMs: 3000 });
-        await cdpClient.evaluate('window.__AGContextMeter?.dispose()', { timeoutMs: 3000 });
-        await new Promise(r => setTimeout(r, 100));
-      } catch {} finally {
+        const result = await cdpClient.evaluateValue(`(async () => {
+          const meter = window.__AGContextMeter;
+          if (typeof meter?.dispose !== 'function') return false;
+          await meter.dispose();
+          return true;
+        })()`, { timeoutMs: 3000 });
+        disposed = result === true || disposed;
+      } catch {
+        failed = true;
+      } finally {
         if (cdpClient) { try { cdpClient.close(); } catch {} }
       }
     }
-    return targets.length > 0;
+    return disposed && !failed;
   } catch {
     return false;
   }
@@ -82,27 +91,30 @@ async function restore(options = {}) {
   const force = process.argv.includes('--force') || Boolean(options.force);
   const inPlaceExplicit = process.argv.includes('--in-place') || Boolean(options.inPlace);
 
+  const dispose = () => options.noHotDispose ? false : tryHotDispose(options);
   const stateManifest = path.join(getStateDir(), 'installation.json');
   const localManifest = path.join(ROOT_DIR, 'installation.json');
-  const hasManifest = fs.existsSync(stateManifest) || fs.existsSync(localManifest);
   const manifestPath = fs.existsSync(stateManifest) ? stateManifest : localManifest;
-  if (!hasManifest && (!customPath || previous || force)) {
+  const manifestExists = fs.existsSync(manifestPath);
+  if (!manifestExists && (!customPath || previous || force)) {
+    if (options.allowMissingManifest && !customPath && !previous && !force && !inPlaceExplicit) {
+      return { restored: null, hotDisposed: await dispose() };
+    }
     throw new Error('installation.json not found; nothing to restore.');
   }
 
-  const info = hasManifest
-    ? JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
-    : { installed: path.resolve(customPath) };
-  const targetFile = customPath ? path.resolve(customPath) : (info.installed ? path.resolve(info.installed) : null);
+  const recorded = manifestExists ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
+  const installedPath = recorded?.installed ? path.resolve(recorded.installed) : null;
+  const targetFile = customPath ? path.resolve(customPath) : installedPath;
   if (!targetFile || !fs.existsSync(targetFile)) {
-    throw new Error(`Target file not found: ${targetFile || info.installed}`);
+    throw new Error(`Target file not found: ${targetFile || recorded?.installed}`);
   }
 
-  // 1. 自定义 --path 严格检查目标归属，绝不使用一个目标的备份去恢复另一个目标
-  const isSameTarget = Boolean(info.installed && path.resolve(info.installed) === path.resolve(targetFile));
-  if (hasManifest && customPath && !isSameTarget && !inPlaceExplicit) {
-    throw new Error(`指定的卸载目标 (${targetFile}) 与安装记录中的目标 (${info.installed}) 不一致，拒绝跨目标还原。`);
+  const hasManifest = manifestExists && installedPath === targetFile;
+  if (manifestExists && !hasManifest && (!inPlaceExplicit || previous || force)) {
+    throw new Error(`指定的卸载目标 (${targetFile}) 与安装记录中的目标 (${recorded?.installed}) 不一致，拒绝跨目标还原。`);
   }
+  const info = hasManifest ? recorded : {};
 
   // 获取目标文件互斥锁，避免并发改写冲突
   const fileLock = acquireFileLock(targetFile);
@@ -219,8 +231,7 @@ async function restore(options = {}) {
       if (!(macIntegrity.isMacAppBundle && effectivePlatform === 'darwin' && (macIntegrity.patchRisk === 'blocked_integrity' || macIntegrity.patchRisk === 'blocked_signature'))) {
         removeStaleResHelper();
       }
-      await tryHotDispose();
-      return { restored: targetFile, fromBackup: validBackup, alreadyRestored: true };
+      return { restored: targetFile, fromBackup: validBackup, alreadyRestored: true, hotDisposed: await dispose() };
     }
 
     // 5. 若非强制原位模式，且存在匹配的完整备份及精确匹配的补丁哈希，走标准无损整包覆盖还原
@@ -238,14 +249,14 @@ async function restore(options = {}) {
         throw new Error('Restored file checksum mismatch');
       }
       removeStaleResHelper();
-      await tryHotDispose();
+      const hotDisposed = await dispose();
       if (hasManifest) {
         try {
           info.restoredAt = new Date().toISOString();
           fs.writeFileSync(manifestPath, JSON.stringify(info, null, 2));
         } catch {}
       }
-      return { restored: targetFile, fromBackup: validBackup };
+      return { restored: targetFile, fromBackup: validBackup, hotDisposed };
     }
 
     // 若备份文件存在于磁盘但全部校验损坏（哈希不符），在未显式指定 --in-place 时拒绝盲目覆盖或跳过校验
@@ -291,7 +302,7 @@ async function restore(options = {}) {
           throw new Error(`无法卸载目标文件 (${targetFile})：原版备份缺失且目标未检测到本插件挂载痕迹，无法安全还原，已保留原文件。`);
         }
         if (currentInstalledSha === info.originalSha256) {
-          await tryHotDispose();
+          const hotDisposed = await dispose();
           if (hasManifest) {
             try {
               info.restoredAt = new Date().toISOString();
@@ -299,7 +310,7 @@ async function restore(options = {}) {
               fs.writeFileSync(manifestPath, JSON.stringify(info, null, 2));
             } catch {}
           }
-          return { restored: targetFile, fromBackup: null, alreadyClean: true };
+          return { restored: targetFile, fromBackup: null, alreadyClean: true, hotDisposed };
         }
       } else {
         const potentialCleanUtils = cleanUtilsSource(currentUtilsRaw);
@@ -325,15 +336,25 @@ async function restore(options = {}) {
             fs.writeFileSync(path.join(staging, 'dist', 'preload.js'), potentialCleanPreload, 'utf8');
           }
 
-          const removals = Array.from(new Set([...ASAR_ADDITIONS, ...LEGACY_FLAT_DIST_FILES]));
-          for (const f of removals) {
-            const p = path.join(staging, 'dist', f);
-            try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+          const dist = path.join(staging, 'dist');
+          const removals = new Set([...ASAR_PLUGIN_FILES, ...LEGACY_FLAT_DIST_FILES]);
+          for (const file of removals) {
+            const target = path.join(dist, file);
+            try {
+              fs.unlinkSync(target);
+            } catch (error) {
+              if (error.code === 'ENOENT') continue;
+              throw error;
+            }
+            for (let dir = path.dirname(target); dir !== dist; dir = path.dirname(dir)) {
+              try {
+                fs.rmdirSync(dir);
+              } catch (error) {
+                if (error.code === 'ENOTEMPTY' || error.code === 'EEXIST') break;
+                throw error;
+              }
+            }
           }
-          try { fs.rmSync(path.join(staging, 'dist', 'src'), { recursive: true, force: true }); } catch {}
-          try { fs.rmSync(path.join(staging, 'dist', 'i18n'), { recursive: true, force: true }); } catch {}
-          try { fs.rmSync(path.join(staging, 'dist', 'rehydrate'), { recursive: true, force: true }); } catch {}
-          try { fs.rmSync(path.join(staging, 'dist', 'assets'), { recursive: true, force: true }); } catch {}
 
           const snapshotDir = path.join(getStateDir(), 'backups', 'snapshots');
           fs.mkdirSync(snapshotDir, { recursive: true });
@@ -371,7 +392,7 @@ async function restore(options = {}) {
 
             console.log('[Restore] 已通过原位解构精准移除插件挂载，并完整保留宿主现有修改与构建内容。');
             removeStaleResHelper();
-            const hotDisposed = await tryHotDispose();
+            const hotDisposed = await dispose();
             if (hasManifest) {
               info.restoredAt = new Date().toISOString();
               info.inPlaceCleaned = true;
@@ -427,7 +448,7 @@ async function restore(options = {}) {
       throw new Error('Restored file checksum mismatch');
     }
 
-    const hotDisposed = await tryHotDispose();
+    const hotDisposed = await dispose();
     if (hasManifest) {
       try {
         info.restoredAt = new Date().toISOString();

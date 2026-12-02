@@ -1779,7 +1779,7 @@ test('v0.8.3 回归 16: plugin.json 与 package.json 版本统一，且原位卸
 
   const restoreSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'installer', 'restore.js'), 'utf8');
   const manifestSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'runtime', 'runtime-manifest.js'), 'utf8');
-  assert.ok(restoreSrc.includes('ASAR_ADDITIONS') && manifestSrc.includes("'src/installer/meter-enhance.js'"), 'restore.js additions 必须包含 meter-enhance.js 避免原位卸载残留');
+  assert.ok(restoreSrc.includes('ASAR_PLUGIN_FILES') && manifestSrc.includes("'src/installer/meter-enhance.js'"), 'restore.js additions 必须包含 meter-enhance.js 避免原位卸载残留');
 });
 
 test('ELV-81 回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings 冷启动恢复与防慢返回覆盖及跨冷启动持久化', async () => {

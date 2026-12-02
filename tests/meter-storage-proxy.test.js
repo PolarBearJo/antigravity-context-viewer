@@ -912,16 +912,13 @@ test('Issue #51: 锁文件残留/空锁/跨进程竞争下事件循环阻塞 < 1
     assert.equal(rContend.res, 'ok-contend');
     assert.ok(rContend.maxLagMs < 100, `跨进程等锁期间事件循环阻塞应 < 100ms，实际 ${rContend.maxLagMs}ms`);
 
-    // 4. 过期回收（即使持锁 PID 是当前存活进程，超过 staleMs 也应回收）+ 超时报错
-    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, createdAtMs: Date.now() - 1000, nonce: 'expired' }), 'utf8');
-    const rStale = await withFileLockAsync(targetPath, async () => 'ok-stale', { timeoutMs: 1000, staleMs: 200 });
-    assert.equal(rStale, 'ok-stale');
-
-    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, createdAtMs: Date.now(), nonce: 'active' }), 'utf8');
+    // 4. 存活进程的锁超过旧版 staleMs 仍须保持独占
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, createdAtMs: Date.now() - 1000, nonce: 'active' }), 'utf8');
     await assert.rejects(
-      withFileLockAsync(targetPath, async () => 'never', { timeoutMs: 120, staleMs: 30000 }),
+      withFileLockAsync(targetPath, async () => 'never', { timeoutMs: 120, staleMs: 200 }),
       /获取文件写锁超时/
     );
+    assert.equal(parseLockFileMetadata(fs.readFileSync(lockPath, 'utf8')).nonce, 'active');
     fs.unlinkSync(lockPath);
 
     // 5. 主进程异步账本写入与纠偏 API 在空锁存在时同样 < 100ms 阻塞并正常落盘

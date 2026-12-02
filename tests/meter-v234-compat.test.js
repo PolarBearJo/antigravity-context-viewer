@@ -56,13 +56,18 @@ function createWindow(url, storageManager, options) {
 }
 `;
 
-async function createMockAsar(dir, version, utilsSource) {
+async function createMockAsar(dir, version, utilsSource, extraFiles = {}) {
   const rand = Math.random().toString(36).slice(2, 8);
   const src = path.join(dir, `src-${version}-${rand}`);
   fs.mkdirSync(path.join(src, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ name: 'antigravity', version }), 'utf8');
   fs.writeFileSync(path.join(src, 'dist', 'utils.js'), utilsSource, 'utf8');
   fs.writeFileSync(path.join(src, 'dist', 'preload.js'), '"use strict";\nconst electron_1 = require("electron");\n', 'utf8');
+  for (const [name, contents] of Object.entries(extraFiles)) {
+    const file = path.join(src, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, contents);
+  }
   const out = path.join(dir, `app-${version}-${rand}.asar`);
   await builtinAsar.createPackageWithOptions(src, out, {});
   fs.rmSync(src, { recursive: true, force: true });
@@ -123,7 +128,10 @@ test('Antigravity 2.34.0 ASAR 端到端安装、原位重装与无损原位还�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  const asarPath = await createMockAsar(tmpDir, '2.34.0', SAMPLE_V234_UTILS);
+  const hostFiles = Object.fromEntries(['assets', 'src', 'i18n', 'rehydrate'].map(dir =>
+    [`dist/${dir}/host-owned.txt`, `host content in ${dir}`]
+  ));
+  const asarPath = await createMockAsar(tmpDir, '2.34.0', SAMPLE_V234_UTILS, hostFiles);
 
   // 1. 首次安装
   const manifest1 = await install({ path: asarPath, pureMeterOnly: true });
@@ -144,6 +152,13 @@ test('Antigravity 2.34.0 ASAR 端到端安装、原位重装与无损原位还�
   // 3. 原位卸载还原
   const resRestore = await restore({ path: asarPath, inPlace: true });
   assert.equal(resRestore.inPlaceCleaned, true);
+  for (const [name, contents] of Object.entries(hostFiles)) {
+    assert.equal(builtinAsar.extractFile(asarPath, name).toString('utf8'), contents);
+  }
+  const restoredFiles = builtinAsar.listPackage(asarPath).map(file => file.replaceAll('\\', '/'));
+  for (const file of ['meter-main.js', 'modules-config.js', 'meter-manifest.json', 'rehydrate/rehydrate_after_compact.py']) {
+    assert.ok(!restoredFiles.includes('/dist/' + file), file);
+  }
   const restoredUtils = builtinAsar.extractFile(asarPath, 'dist/utils.js').toString('utf8');
   assert.equal(verifyCleanStructure(restoredUtils), true);
   assert.ok(!restoredUtils.includes('installContextMeter'));
