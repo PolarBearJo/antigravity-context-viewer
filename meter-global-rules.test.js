@@ -67,6 +67,7 @@ function makeMiniUiDom() {
     'ag-ns-btn-enhance-restore': mkNode('button', 'ag-ns-btn-enhance-restore'),
     'ag-ns-row-enhance-title': mkNode('div', 'ag-ns-row-enhance-title'),
     'ag-ns-row-main-capsule-enabled': mkNode('div', 'ag-ns-row-main-capsule-enabled'),
+    'ag-ns-title-mainCapsuleEnabled': mkNode('div', 'ag-ns-title-mainCapsuleEnabled'),
     'ag-ns-sec-bottombar': mkNode('div', 'ag-ns-sec-bottombar'),
     'ag-ns-sec-experimental': mkNode('div', 'ag-ns-sec-experimental'),
     'ag-ns-row-client-lang': mkNode('div', 'ag-ns-row-client-lang'),
@@ -192,7 +193,8 @@ test('global-rules UI: context-settings-ui 在 global_rules 模式下仅显示 0
   assert.equal(nodes['ag-ns-btn-enhance-apply'].textContent, '应用全局规则');
   assert.equal(nodes['ag-ns-btn-enhance-restore'].textContent, '关闭托管规则');
   assert.equal(nodes['ag-ns-row-enhance-title'].hidden, true);
-  assert.equal(nodes['ag-ns-row-main-capsule-enabled'].hidden, true);
+  assert.equal(nodes['ag-ns-row-main-capsule-enabled'].hidden, false);
+  assert.equal(nodes['ag-ns-title-mainCapsuleEnabled'].textContent, '主窗四槽位胶囊');
   assert.equal(nodes['ag-ns-sec-bottombar'].hidden, true);
   assert.equal(nodes['ag-ns-sec-experimental'].hidden, true);
   assert.equal(nodes['ag-ns-row-client-lang'].hidden, true);
@@ -213,6 +215,7 @@ test('global-rules UI: context-settings-ui 在 global_rules 模式下仅显示 0
   assert.equal(tierBtns[4].hidden, false);
   assert.equal(nodes['ag-ns-row-enhance-title'].hidden, false);
   assert.equal(nodes['ag-ns-row-main-capsule-enabled'].hidden, false);
+  assert.equal(nodes['ag-ns-title-mainCapsuleEnabled'].textContent, '主窗五槽位胶囊');
   assert.equal(nodes['ag-ns-sec-bottombar'].hidden, false);
   assert.equal(nodes['ag-ns-sec-experimental'].hidden, false);
   assert.equal(nodes['ag-ns-row-client-lang'].hidden, false);
@@ -317,7 +320,7 @@ test('安全防线与双布局回归: sanitizeGlobalRulesPayload / live-host mac
   }
 });
 
-test('Antigravity 2.37+ 顶栏兼容性与 Prism 伴侣共存：非伴侣挂载五槽位胶囊，伴侣模式下移除顶栏胶囊并启用左下角账号胶囊', () => {
+test('Antigravity 2.37+ 顶栏兼容性与 Prism 伴侣共存：非伴侣挂载五槽位胶囊，伴侣模式下改为四槽位胶囊并启用左下角账号胶囊', () => {
   const vm = require('node:vm');
   const rendererSrc = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
   const runCase = (prismCompanionMode) => {
@@ -326,6 +329,7 @@ test('Antigravity 2.37+ 顶栏兼容性与 Prism 伴侣共存：非伴侣挂载�
       const part = rawPart.trim();
       if (!part) return false;
       if (part.startsWith('#')) return node.id === part.slice(1);
+      if (part.startsWith('.')) return String(node.className || '').split(/\s+/).includes(part.slice(1));
       const attrM = part.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]$/);
       if (attrM) {
         const val = node.getAttribute(attrM[1]);
@@ -376,7 +380,11 @@ test('Antigravity 2.37+ 顶栏兼容性与 Prism 伴侣共存：非伴侣挂载�
           remove() {},
           contains(c) { return String(el.className || '').split(/\s+/).includes(c); }
         },
-        setAttribute(k, v) { attrMap.set(k, String(v)); if (k === 'id') idMap.set(String(v), el); },
+        setAttribute(k, v) {
+          attrMap.set(k, String(v));
+          if (k === 'id') { el.id = String(v); idMap.set(String(v), el); }
+          if (k === 'class') el.className = String(v);
+        },
         getAttribute(k) { return attrMap.get(k) ?? null; },
         hasAttribute(k) { return attrMap.has(k); },
         removeAttribute(k) { attrMap.delete(k); },
@@ -424,7 +432,11 @@ test('Antigravity 2.37+ 顶栏兼容性与 Prism 伴侣共存：非伴侣挂载�
       if (el.id) idMap.set(el.id, el);
       el.attachShadow = () => ({
         set innerHTML(_v) {},
-        getElementById: (id) => el.querySelector(`#${id}`) || makeDomEl('div', { id }),
+        getElementById: (id) => {
+          const hit = el.querySelector(`#${id}`);
+          if (hit) return hit;
+          return el.id === 'ag-om-main-capsule-host' ? null : makeDomEl('div', { id });
+        },
         querySelector: (s) => el.querySelector(s),
         querySelectorAll: (s) => el.querySelectorAll(s),
         appendChild: (c) => el.appendChild(c)
@@ -456,6 +468,7 @@ test('Antigravity 2.37+ 顶栏兼容性与 Prism 伴侣共存：非伴侣挂载�
       body: bodyEl,
       hidden: false,
       createElement: (tag) => makeDomEl(tag),
+      createElementNS: (_ns, tag) => makeDomEl(tag),
       getElementById: (id) => idMap.get(id) || walkAll(rootDocEl, n => n.id === id)[0] || null,
       querySelector: (sel) => walkAll(rootDocEl, n => matchSel(n, sel))[0] || null,
       querySelectorAll: (sel) => walkAll(rootDocEl, n => matchSel(n, sel)),
@@ -486,24 +499,34 @@ test('Antigravity 2.37+ 顶栏兼容性与 Prism 伴侣共存：非伴侣挂载�
     vm.runInContext(rendererSrc, sandbox);
     const api = sandbox.__AGContextMeter;
     api.syncMainCapsuleForTest();
+    const hostNode = doc.getElementById('ag-om-main-capsule-host');
+    const mtbRoot = hostNode?.querySelector?.('#ag-v2-mtb-root') || null;
+    const statsGroup = hostNode?.querySelector?.('#ag-v2-mtb-group-stats') || null;
     return {
       cap: api.getMainCapsuleState(),
-      hostNode: doc.getElementById('ag-om-main-capsule-host'),
+      hostNode,
+      mtbRoot,
+      statsGroup,
       moreBtn,
       sidebarState: api.getSidebarAccountStateForTest()
     };
   };
 
-  // 1) 非伴侣模式：2.37+ 顶栏挂载五槽位胶囊于 titlebar-more-actions (⋮) 左侧
+  // 1) 非伴侣模式：2.37+ 顶栏挂载 5 槽位胶囊（保留统计柱状图组）于 titlebar-more-actions (⋮) 左侧
   const nonPrism = runCase(false);
   assert.equal(nonPrism.cap.enabled, true);
   assert.equal(nonPrism.cap.hostConnected, true, '非伴侣模式下 2.37+ 顶栏应成功挂载 #ag-om-main-capsule-host');
   assert.equal(nonPrism.cap.anchorKind, 'pane-titlebar-toolbar');
   assert.ok(nonPrism.hostNode, 'DOM 中应存在 #ag-om-main-capsule-host');
-  assert.equal(nonPrism.hostNode.nextSibling, nonPrism.moreBtn, '五槽位胶囊应紧贴在 titlebar-more-actions (⋮) 左侧');
+  assert.equal(nonPrism.hostNode.nextSibling, nonPrism.moreBtn, '胶囊应紧贴在 titlebar-more-actions (⋮) 左侧');
+  assert.equal(nonPrism.mtbRoot?.getAttribute('data-hide-stats'), 'false');
+  assert.equal(nonPrism.statsGroup?.hidden, false);
 
-  // 2) Prism 伴侣模式：移除顶栏五槽位胶囊，同时启用左下角设置位账号胶囊
+  // 2) Prism 伴侣模式：顶栏挂载 4 槽位胶囊（隐藏个人 Token 主页柱状图组），同时保留左下角账号胶囊
   const prism = runCase(true);
-  assert.equal(prism.cap.hostConnected, false, 'Prism 伴侣模式下不得挂载顶栏五槽位胶囊');
+  assert.equal(prism.cap.hostConnected, true, 'Prism 伴侣模式下顶栏应继续挂载四槽位胶囊');
+  assert.equal(prism.cap.anchorKind, 'pane-titlebar-toolbar');
+  assert.equal(prism.mtbRoot?.getAttribute('data-hide-stats'), 'true');
+  assert.equal(prism.statsGroup?.hidden, true, 'Prism 伴侣模式下应隐藏 #ag-v2-mtb-group-stats（变为 4 槽位）');
   assert.ok(prism.sidebarState, 'Prism 伴侣模式下应启用左下角 sidebarAccountCtrl');
 });

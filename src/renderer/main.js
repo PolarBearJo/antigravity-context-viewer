@@ -39793,7 +39793,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow) {
-    if (isPrismCompanionRuntime() || !mainCapsuleEnabled || state.disposed || isHostMarketplaceActive()) {
+    if (!mainCapsuleEnabled || state.disposed || isHostMarketplaceActive()) {
       unmountMainCapsule();
       return;
     }
@@ -39974,7 +39974,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       mainSessionWidthPx,
       containerWidth: mainSessionWidthPx,
       retracted,
-      showRetractHandle
+      showRetractHandle,
+      hideStatsSlot: isPrismCompanionRuntime()
     };
     topbarMorphToolbarCtrl.render(mainCapsuleRenderSnapshot);
     try { ensureMenuBarThemeSwitch(); } catch { }

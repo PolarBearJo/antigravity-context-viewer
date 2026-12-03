@@ -502,7 +502,8 @@
     .ag-v2-mtb-root[data-width-tier="minimal"] #ag-v2-mtb-slot-ring-secondary,
     .ag-v2-mtb-root[data-width-tier="minimal"] #ag-v2-mtb-group-ttft,
     .ag-v2-mtb-root[data-width-tier="minimal"] #ag-v2-mtb-group-stats,
-    .ag-v2-mtb-root[data-width-tier="minimal"] #ag-v2-mtb-slot-merged { display: none !important; }
+    .ag-v2-mtb-root[data-width-tier="minimal"] #ag-v2-mtb-slot-merged,
+    .ag-v2-mtb-root[data-hide-stats="true"] #ag-v2-mtb-group-stats { display: none !important; }
 
     .ag-v2-mtb-shell {
       display: inline-flex; align-items: center; justify-content: center; gap: var(--ag-mtb-gap);
@@ -2035,6 +2036,17 @@
       if (data.retracted) st.hideQuotaPreview?.();
       if (data.retracted && st.openGroupId) { clearPendingCollapseTimer(st); setGroupOpenState(st, st.openGroupId, false, false); }
     }
+    if (typeof data.hideStatsSlot === 'boolean') {
+      rootEl.setAttribute('data-hide-stats', data.hideStatsSlot ? 'true' : 'false');
+      const statsGroupEl = byId(root, 'ag-v2-mtb-group-stats');
+      if (statsGroupEl) {
+        statsGroupEl.hidden = data.hideStatsSlot;
+        if (data.hideStatsSlot && st.openGroupId === 'stats-group') {
+          clearPendingCollapseTimer(st);
+          setGroupOpenState(st, 'stats-group', false, false);
+        }
+      }
+    }
     const retractHandleEl = byId(root, 'ag-v2-mtb-retract-handle');
     if (retractHandleEl) {
       if (typeof data.showRetractHandle === 'boolean') retractHandleEl.hidden = !data.showRetractHandle;
@@ -2551,6 +2563,7 @@
         retracted: currentRetracted,
         showRetractHandle,
         retractHandleLabel,
+        hideStatsSlot: Boolean(snapshot.hideStatsSlot),
         primaryRing: { percent: primaryPct, status: primaryStatus, activeWindow: resolvedWindowAttr, tooltip: quotaTooltip, preview: `7D ${q7Txt}\n5H ${q5Txt}` },
         secondaryRing: { percent: ctxPct || 0, hasValue: hasCtx, pctText: ctxSummaryText, status: ctxStatus, tooltip: ctxTooltip },
         ttft: ttftData,

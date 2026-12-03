@@ -52,6 +52,7 @@ const {
       auxLayoutShortcutReset: '恢复默认',
       auxLayoutShortcutAria: '设置布局切换全局快捷键',
       mainCapsuleTitle: '主窗五槽位胶囊',
+      prismMainCapsuleTitle: '主窗四槽位胶囊',
       mainCapsuleDesc: '在主窗会话头打开 IDE 左侧显示五槽位指标胶囊，关闭后完全回到原生界面',
       sessionFourViewsTitle: '会话内四视角切换',
       sessionFourViewsDesc: '在主会话标题下方显示对话、轨迹、上下文与 swarm 标签条，关闭后完全回到原生界面',
@@ -87,6 +88,7 @@ const {
       auxLayoutShortcutReset: '恢復預設',
       auxLayoutShortcutAria: '設定版面切換全域快捷鍵',
       mainCapsuleTitle: '主視窗五槽位膠囊',
+      prismMainCapsuleTitle: '主視窗四槽位膠囊',
       mainCapsuleDesc: '在主視窗工作階段頂部開啟 IDE 左側顯示五槽位指標膠囊，關閉後完全回到原生介面',
       sessionFourViewsTitle: '工作階段四視角切換',
       sessionFourViewsDesc: '在主工作階段標題下方顯示對話、軌跡、上下文與編隊頁籤列，關閉後完全回到原生介面',
@@ -122,6 +124,7 @@ const {
       auxLayoutShortcutReset: 'Reset',
       auxLayoutShortcutAria: 'Configure global layout toggle shortcut',
       mainCapsuleTitle: 'Main window 5-slot capsule',
+      prismMainCapsuleTitle: 'Main window 4-slot capsule',
       mainCapsuleDesc: 'Show the 5-slot metrics capsule next to Open IDE in the session header; turn off to restore native UI',
       sessionFourViewsTitle: 'Session four-view tabs',
       sessionFourViewsDesc: 'Show Chat, Trace, Context and Squad tabs below the session header; turn off to restore native UI',
@@ -3988,9 +3991,13 @@ svg[hidden] {
     var isPrismCompanion = Boolean(status.prismCompanionMode);
     var rowMainCapsule = byId(root, 'ag-ns-row-main-capsule-enabled');
     if (rowMainCapsule) {
-      rowMainCapsule.hidden = isPrismCompanion;
-      if (rowMainCapsule.style) rowMainCapsule.style.display = isPrismCompanion ? 'none' : '';
+      rowMainCapsule.hidden = false;
+      if (rowMainCapsule.style) rowMainCapsule.style.display = '';
     }
+    setTextById(
+      'ag-ns-title-mainCapsuleEnabled',
+      isPrismCompanion ? extraCopy.prismMainCapsuleTitle : extraCopy.mainCapsuleTitle
+    );
     var secBottombar = byId(root, 'ag-ns-sec-bottombar');
     if (secBottombar) {
       secBottombar.hidden = isPrismCompanion;
