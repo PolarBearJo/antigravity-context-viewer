@@ -1674,8 +1674,14 @@ function registerMeterIpcHandlers(ipcMain) {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
+      const req = options && typeof options === 'object' ? options : {};
+      const hasIsolated = Array.isArray(req.targets) && req.targets.length > 0;
+      if (process.platform === 'darwin' && !hasIsolated) {
+        const { getGlobalRulesStatusAsync } = require('./global-rules');
+        return { ok: true, data: await getGlobalRulesStatusAsync({}) };
+      }
       const { getEnhanceStatusAsync } = require('./meter-enhance');
-      return { ok: true, data: await getEnhanceStatusAsync(options && typeof options === 'object' ? options : {}) };
+      return { ok: true, data: await getEnhanceStatusAsync(req) };
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -1685,8 +1691,14 @@ function registerMeterIpcHandlers(ipcMain) {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
+      const req = payload && typeof payload === 'object' ? payload : {};
+      const hasIsolated = Array.isArray(req.targets) && req.targets.length > 0;
+      if (process.platform === 'darwin' && !hasIsolated) {
+        const { applyGlobalRuleTierAsync, sanitizeGlobalRulesPayload } = require('./global-rules');
+        return await applyGlobalRuleTierAsync(sanitizeGlobalRulesPayload(req), {});
+      }
       const { applyEnhancePatchAsync } = require('./meter-enhance');
-      return await applyEnhancePatchAsync(payload && typeof payload === 'object' ? payload : {});
+      return await applyEnhancePatchAsync(req);
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -1696,8 +1708,14 @@ function registerMeterIpcHandlers(ipcMain) {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
+      const req = options && typeof options === 'object' ? options : {};
+      const hasIsolated = Array.isArray(req.targets) && req.targets.length > 0;
+      if (process.platform === 'darwin' && !hasIsolated) {
+        const { restoreGlobalRulesAsync } = require('./global-rules');
+        return await restoreGlobalRulesAsync({});
+      }
       const { restoreAllEnhanceAsync } = require('./meter-enhance');
-      return await restoreAllEnhanceAsync(options && typeof options === 'object' ? options : {});
+      return await restoreAllEnhanceAsync(req);
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -1707,6 +1725,9 @@ function registerMeterIpcHandlers(ipcMain) {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
+      if (process.platform === 'darwin') {
+        return { ok: true, skipped: true, killed: [], failed: [], message: 'macOS 全局规则模式无需重启语言服务，下一轮对话自动生效' };
+      }
       const { restartLanguageServersAsync } = require('./meter-enhance');
       return await restartLanguageServersAsync();
     } catch (e) {

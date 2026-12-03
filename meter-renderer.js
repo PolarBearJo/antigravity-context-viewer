@@ -7,6 +7,11 @@
     && Boolean(globalThis.__AGContextMeterHostTransport && typeof globalThis.__AGContextMeterHostTransport.invoke === 'function');
   if (!__hasCustomHostTransport && ((location.protocol !== 'https:' && location.protocol !== 'http:') || (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost'))) return;
 
+  function isPrismCompanionRuntime() {
+    if (typeof globalThis !== 'undefined' && globalThis.__AG_PRISM_COMPANION_DISABLE__ === true) return false;
+    return typeof window !== 'undefined' && Boolean(window.__AGContextMeterHotReloadContext?.prismCompanionMode);
+  }
+
   const HOT_RELOAD_SCROLL_IDS = ['panel', 'panel-tokens', 'panel-quota', 'ctx-model-list', 'view-quota', 'quota-view-body'];
 
   // 在替换或重载旧实例之前捕获当前打开面板、滚动位置与未保存设置草稿（同时兼容无 captureHotReloadState 的旧版本）
@@ -27883,6 +27888,32 @@ const PANEL_I18N = {
   'enhance.result.lsRestartFail': { 'zh-CN': '重启语言服务失败：{err}', 'zh-TW': '重啟語言服務失敗：{err}', en: 'Failed to restart language server: {err}' },
   'enhance.result.noBridge': { 'zh-CN': '当前预览模式未连接到语言服务增强桥接，可通过 node cli.js enhance-status 查看或执行。', 'zh-TW': '目前預覽模式未連線到語言服務增強橋接，可透過 node cli.js enhance-status 檢視或執行。', en: 'Enhance bridge unavailable in this mode. Use `node cli.js enhance-status` via CLI.' },
   'enhance.result.fail': { 'zh-CN': '操作失败：{err}', 'zh-TW': '操作失敗：{err}', en: 'Action failed: {err}' },
+  'ns.enhance.globalRulesDesc': { 'zh-CN': '写入 ~/.gemini/config/rules/ 全局规则，保留个人规则、免改盘且下轮对话即生效', 'zh-TW': '寫入 ~/.gemini/config/rules/ 全域規則，保留個人規則、免改盤且下輪對話即生效', en: 'Writes ~/.gemini/config/rules/ global rules, preserves personal rules, no binary patching, active next turn' },
+  'enhance.globalRules.tier.0.short': { 'zh-CN': '0档·仅个人规则', 'zh-TW': '0檔·僅個人規則', en: 'T0 · Personal Only' },
+  'enhance.globalRules.tier.1.short': { 'zh-CN': '1档·轻度防幻觉', 'zh-TW': '1檔·輕度防幻覺', en: 'T1 · Light Guard' },
+  'enhance.globalRules.tier.2.short': { 'zh-CN': '2档·严格防幻觉', 'zh-TW': '2檔·嚴格防幻覺', en: 'T2 · Strict Guard' },
+  'enhance.globalRules.tier.0.desc': { 'zh-CN': '不挂载插件托管规则，仅保留你自己手动维护的全局规则。', 'zh-TW': '不掛載外掛託管規則，僅保留你自己手動維護的全域規則。', en: 'Disables plugin-managed rules and keeps only your manually authored global rules.' },
+  'enhance.globalRules.tier.1.desc': { 'zh-CN': '在个人规则之上补充先读后说、问答只读隔离与诚实引用边界。', 'zh-TW': '在個人規則之上補充先讀後說、問答唯讀隔離與誠實引用邊界。', en: 'Adds read-before-claiming, read-only inquiry isolation, and honest citation guardrails onto your personal rules.' },
+  'enhance.globalRules.tier.2.desc': { 'zh-CN': '在 1 档基础上叠加工具并行编辑精度、强制闭环验证与范围不越界约束。', 'zh-TW': '在 1 檔基礎上疊加工具並行編輯精度、強制閉環驗證與範圍不越界約束。', en: 'Adds parallel tool execution precision, mandatory verification, and strict scope discipline onto Tier 1.' },
+  'enhance.globalRules.tier.0.keeps': { 'zh-CN': '完整保留你手写的全部个人全局规则文件与原版客户端二进制', 'zh-TW': '完整保留你手寫的全部個人全域規則檔案與原版用戶端二進位', en: 'Keeps all your personal global rules and untouched stock client binaries' },
+  'enhance.globalRules.tier.1.keeps': { 'zh-CN': '保留个人全局规则、官方原生签名与自动更新能力', 'zh-TW': '保留個人全域規則、官方原生簽章與自動更新能力', en: 'Keeps personal global rules, official client signature, and auto-update' },
+  'enhance.globalRules.tier.2.keeps': { 'zh-CN': '保留个人全局规则、官方原生签名与自动更新能力', 'zh-TW': '保留個人全域規則、官方原生簽章與自動更新能力', en: 'Keeps personal global rules, official client signature, and auto-update' },
+  'enhance.globalRules.tier.0.clears': { 'zh-CN': '仅移除插件托管文件 anti-hallucination-guardrails.md', 'zh-TW': '僅移除外掛託管檔案 anti-hallucination-guardrails.md', en: 'Removes only plugin-managed anti-hallucination-guardrails.md' },
+  'enhance.globalRules.tier.1.clears': { 'zh-CN': '无，不改写二进制也不覆盖个人规则', 'zh-TW': '無，不改寫二進位也不覆蓋個人規則', en: 'None; no binary patching and no overwriting personal rules' },
+  'enhance.globalRules.tier.2.clears': { 'zh-CN': '无，不改写二进制也不覆盖个人规则', 'zh-TW': '無，不改寫二進位也不覆蓋個人規則', en: 'None; no binary patching and no overwriting personal rules' },
+  'enhance.globalRules.tier.0.replaces': { 'zh-CN': '无，无额外规则 Token 开销', 'zh-TW': '無，無額外規則 Token 開銷', en: 'None; no extra rule token overhead' },
+  'enhance.globalRules.tier.1.replaces': { 'zh-CN': '写入轻量防幻觉护栏规则', 'zh-TW': '寫入輕量防幻覺護欄規則', en: 'Writes lightweight anti-hallucination guardrail rule' },
+  'enhance.globalRules.tier.2.replaces': { 'zh-CN': '写入严格防幻觉与工具契约规则', 'zh-TW': '寫入嚴格防幻覺與工具契約規則', en: 'Writes strict anti-hallucination & tool contract rule' },
+  'enhance.globalRules.tier.0.meaning': { 'zh-CN': '适合日常简单对话，仅按你自己的个人规则执行。', 'zh-TW': '適合日常簡單對話，僅依你自己的個人規則執行。', en: 'Minimal overhead for casual chats using only your own personal rules.' },
+  'enhance.globalRules.tier.1.meaning': { 'zh-CN': '兼顾低上下文占用与关键防瞎编约束，写入后下轮对话立即生效。', 'zh-TW': '兼顧低上下文佔用與關鍵防瞎編約束，寫入後下輪對話立即生效。', en: 'Balanced low overhead with core evidence-first guardrails; active next turn.' },
+  'enhance.globalRules.tier.2.meaning': { 'zh-CN': '适合复杂改码任务，补全工具编辑精度与强制实测校验，写入后下轮对话立即生效。', 'zh-TW': '適合複雜改碼任務，補全工具編輯精度與強制實測校驗，寫入後下輪對話立即生效。', en: 'Best for complex coding tasks with strict tool and verification contracts; active next turn.' },
+  'enhance.globalRules.btnApply': { 'zh-CN': '应用全局规则', 'zh-TW': '套用全域規則', en: 'Apply Global Rules' },
+  'enhance.globalRules.btnApplyBusy': { 'zh-CN': '正在写入全局规则…', 'zh-TW': '正在寫入全域規則…', en: 'Writing Global Rules…' },
+  'enhance.globalRules.btnDisable': { 'zh-CN': '关闭托管规则', 'zh-TW': '關閉託管規則', en: 'Disable Managed Rules' },
+  'enhance.globalRules.confirmDisable': { 'zh-CN': '再次点击确认关闭插件托管规则', 'zh-TW': '再次點擊確認關閉外掛託管規則', en: 'Click again to disable plugin-managed rules' },
+  'enhance.globalRules.applied': { 'zh-CN': '✔ 已应用全局规则：{tier}，下轮对话即自动生效', 'zh-TW': '✔ 已套用全域規則：{tier}，下輪對話即自動生效', en: '✔ Global rules applied: {tier}; active on next turn' },
+  'enhance.globalRules.alreadyApplied': { 'zh-CN': '✔ 当前已是目标全局规则档位：{tier}，无需重复写入', 'zh-TW': '✔ 目前已是目標全域規則檔位：{tier}，無需重複寫入', en: '✔ Already at target global rule tier: {tier}; no write needed' },
+  'enhance.globalRules.disabled': { 'zh-CN': '已关闭插件托管规则，已保留你的个人全局规则', 'zh-TW': '已關閉外掛託管規則，已保留你的個人全域規則', en: 'Plugin-managed rules disabled; your personal rules are preserved' },
 
   // 改善 AGY 有损压缩 (Post-Compact Rehydration Hook)
   'rehydrate.card.title': { 'zh-CN': '🩹 改善 AGY 有损压缩', 'zh-TW': '🩹 改善 AGY 有損壓縮', en: '🩹 Mitigate AGY Lossy Compaction' },
@@ -28419,6 +28450,9 @@ const PANEL_I18N = {
   'accounts.blockedReason.pending_debounce': { 'zh-CN': '已触发阈值 · 防抖确认中', 'zh-TW': '已觸發閾值 · 防抖確認中', en: 'Threshold met · Debouncing' },
   'accounts.blockedReason.multi_window_open': { 'zh-CN': '检测到多个活跃窗口，等待仅剩单个空闲窗口后重启切换', 'zh-TW': '偵測到多個活躍視窗，等待僅剩單個閒置視窗後重啟切換', en: 'Multiple active windows open. Waiting for a single idle window to restart and switch.' },
   'accounts.blockedReason.live_mode_cannot_auto_restart': { 'zh-CN': '免改盘模式下无法自动重启客户端，请在桌面安装模式下使用或手动重启', 'zh-TW': '免改盤模式下無法自動重啟用戶端，請在桌面安裝模式下使用或手動重啟', en: 'Cannot auto-restart host in patch-free live mode. Restart manually or use installed mode.' },
+  'accounts.liveModeManualRestartHint': { 'zh-CN': '免改盘模式仅监控额度，达阈值后无法自动重启客户端，需手动切号并重启', 'zh-TW': '免改盤模式僅監控額度，達閾值後無法自動重啟用戶端，需手動切號並重啟', en: 'Patch-free live mode monitors quota only; switching accounts requires a manual client restart' },
+  'accounts.ruleCandidatesCount': { 'zh-CN': '候选 {count} 个', 'zh-TW': '候選 {count} 個', en: '{count} candidates' },
+  'accounts.refreshSingleFailed': { 'zh-CN': '{email} 额度刷新失败，详见下方账号卡片', 'zh-TW': '{email} 額度重新整理失敗，詳見下方帳號卡片', en: 'Quota refresh failed for {email}; see account card below' },
   'accounts.lastSwitchedTo': { 'zh-CN': '上次切至 {email}', 'zh-TW': '上次切至 {email}', en: 'Last switched to {email}' },
   'accounts.lastSwitchRolledBack': { 'zh-CN': '已自动回滚：{detail}', 'zh-TW': '已自動回滾：{detail}', en: 'Rolled back: {detail}' },
   'accounts.actionBusy': { 'zh-CN': '正在处理…', 'zh-TW': '處理中…', en: 'Processing…' },
@@ -44573,7 +44607,7 @@ try {
       const marketplaceActive = typeof opts.marketplaceActive === 'boolean'
         ? opts.marketplaceActive
         : isHostMarketplaceActive();
-      if (marketplaceActive || (!showComposerQuotaSummary && !radialBottombarEnabled)) {
+      if (isPrismCompanionRuntime() || marketplaceActive || (!showComposerQuotaSummary && !radialBottombarEnabled)) {
         csbBar.hidden = true;
         removeAllPaneCloneStatusBars();
         return [];
@@ -49726,7 +49760,7 @@ try {
   }
   function setNextPromptEnabledState(enabled, { persist = true } = {}) {
     const prev = nextPromptEnabled;
-    const next = Boolean(enabled);
+    const next = isPrismCompanionRuntime() ? false : Boolean(enabled);
     const chk = el('chk-next-prompt-enabled');
     if (!persist) {
       nextPromptEnabled = next;
@@ -65821,8 +65855,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
   const recDirty = { prompt: false, title: false, lang: false, ctx: false, rehydrate: false };
 
+  function isEnhanceGlobalRulesMode() {
+    return currentEnhanceStatus?.mode === 'global_rules' || currentEnhanceStatus?.summary?.mode === 'global_rules';
+  }
+  function getAllowedEnhanceTiers() {
+    return isEnhanceGlobalRulesMode() ? [0, 1, 2] : [0, 1, 2, 3, 4];
+  }
+  function getEnhanceTierShortLabel(tierNum) {
+    const allowed = getAllowedEnhanceTiers();
+    if (!allowed.includes(Number(tierNum))) return t('enhance.status.patchedActive');
+    const prefix = isEnhanceGlobalRulesMode() ? 'enhance.globalRules.tier.' : 'enhance.tier.';
+    return t(`${prefix}${Number(tierNum)}.short`);
+  }
+
   function recommendedPromptOn() {
     const s = currentEnhanceStatus?.summary || currentEnhanceStatus;
+    if (isEnhanceGlobalRulesMode()) return Number(s?.promptTier) >= 2;
     return Number(s?.promptTier) === 4;
   }
   function recommendedTitleOn() {
@@ -65889,21 +65937,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function renderEnhancePromptMatrix(tier = selectedEnhanceTier) {
-    const idx = [0, 1, 2, 3, 4].includes(Number(tier)) ? Number(tier) : 0;
+    const isGlobalRules = isEnhanceGlobalRulesMode();
+    const allowed = getAllowedEnhanceTiers();
+    const rawTier = Number(tier);
+    const idx = allowed.includes(rawTier) ? rawTier : (isGlobalRules && rawTier > 2 ? 2 : 0);
     const allTierBtns = enhanceTierGrid?.querySelectorAll?.('[data-enhance-tier]') || enhanceTierBtns.filter(Boolean);
     allTierBtns.forEach?.((btn) => {
       const bIdx = Number(btn.getAttribute?.('data-enhance-tier'));
+      const hiddenBtn = isGlobalRules && !allowed.includes(bIdx);
+      btn.hidden = hiddenBtn;
+      if (btn.style) btn.style.display = hiddenBtn ? 'none' : '';
       const active = bIdx === idx;
       if (active) addClass(btn, 'active');
       else removeClass(btn, 'active');
       btn.setAttribute?.('aria-pressed', String(active));
+      if (!hiddenBtn && btn.textContent !== undefined) {
+        const lbl = getEnhanceTierShortLabel(bIdx);
+        if (lbl) btn.textContent = lbl;
+      }
     });
-    if (enhanceTierSummary) enhanceTierSummary.textContent = t(`enhance.tier.${idx}.desc`);
-    if (enhanceTierCurrentDesc) enhanceTierCurrentDesc.textContent = t(`enhance.tier.${idx}.desc`);
-    if (enhanceTierKeeps) enhanceTierKeeps.textContent = t(`enhance.tier.${idx}.keeps`);
-    if (enhanceTierClears) enhanceTierClears.textContent = t(`enhance.tier.${idx}.clears`);
-    if (enhanceTierReplaces) enhanceTierReplaces.textContent = t(`enhance.tier.${idx}.replaces`);
-    if (enhanceTierMeaning) enhanceTierMeaning.textContent = t(`enhance.tier.${idx}.meaning`);
+    const prefix = isGlobalRules ? 'enhance.globalRules.tier.' : 'enhance.tier.';
+    if (enhanceTierSummary) enhanceTierSummary.textContent = t(`${prefix}${idx}.desc`);
+    if (enhanceTierCurrentDesc) enhanceTierCurrentDesc.textContent = t(`${prefix}${idx}.desc`);
+    if (enhanceTierKeeps) enhanceTierKeeps.textContent = t(`${prefix}${idx}.keeps`);
+    if (enhanceTierClears) enhanceTierClears.textContent = t(`${prefix}${idx}.clears`);
+    if (enhanceTierReplaces) enhanceTierReplaces.textContent = t(`${prefix}${idx}.replaces`);
+    if (enhanceTierMeaning) enhanceTierMeaning.textContent = t(`${prefix}${idx}.meaning`);
   }
 
   function syncEnhanceInteractiveDisabledState() {
@@ -65948,6 +66007,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const data = currentEnhanceStatus;
     const s = data?.summary || data;
+    const isGlobalRules = isEnhanceGlobalRulesMode();
     const isUnsupported = Boolean(data && data.supported === false);
     const tierNum = s?.promptTier ?? s?.detectedTier;
     const hasTitle = Boolean(s?.chineseTitleEnabled);
@@ -65963,7 +66023,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       data.supported &&
       !isUnsupported &&
       ((enhanceTierDirty && Number(selectedEnhanceTier) !== Number(tierNum)) ||
-        (enhanceTitleDirty && Boolean(enhanceChineseTitleCheck ? enhanceChineseTitleCheck.checked : enhanceTitleDraft) !== hasTitle))
+        (!isGlobalRules && enhanceTitleDirty && Boolean(enhanceChineseTitleCheck ? enhanceChineseTitleCheck.checked : enhanceTitleDraft) !== hasTitle))
     );
 
     if (enhanceGlobalBadge) {
@@ -66001,8 +66061,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         enhancePromptBadge.textContent = t('enhance.status.unsupportedPlatform');
         enhancePromptBadge.className = 'key-pill pill-warn';
       } else {
-        const baseText = [0, 1, 2, 3, 4].includes(Number(tierNum))
-          ? t(`enhance.tier.${tierNum}.short`)
+        const allowedTiers = getAllowedEnhanceTiers();
+        const baseText = allowedTiers.includes(Number(tierNum))
+          ? getEnhanceTierShortLabel(tierNum)
           : t('enhance.status.patchedActive');
         enhancePromptBadge.textContent = hasUnsavedDraft ? `${baseText}${t('enhance.status.draftUnsaved')}` : baseText;
         enhancePromptBadge.className = hasUnsavedDraft
@@ -66016,8 +66077,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else if (isUnsupported) {
         enhanceStatPrompt.textContent = t('enhance.status.unsupportedPlatform');
       } else {
-        enhanceStatPrompt.textContent = [0, 1, 2, 3, 4].includes(Number(tierNum))
-          ? t(`enhance.tier.${tierNum}.short`)
+        enhanceStatPrompt.textContent = getAllowedEnhanceTiers().includes(Number(tierNum))
+          ? getEnhanceTierShortLabel(tierNum)
           : t('enhance.status.patchedActive');
       }
     }
@@ -66291,27 +66352,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveErr());
         await refreshEnhanceStatus(false);
       } else {
-        const actualTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier))
+        const isGlobalNow = isEnhanceGlobalRulesMode() || res?.mode === 'global_rules' || res?.status?.mode === 'global_rules';
+        const allowedNow = isGlobalNow ? [0, 1, 2] : [0, 1, 2, 3, 4];
+        const actualTier = allowedNow.includes(Number(res.appliedPromptTier))
           ? Number(res.appliedPromptTier)
-          : ([0, 1, 2, 3, 4].includes(Number(res.status?.summary?.promptTier)) ? Number(res.status.summary.promptTier) : submittedTier);
+          : (allowedNow.includes(Number(res.status?.summary?.promptTier)) ? Number(res.status.summary.promptTier) : submittedTier);
         const actualTitle = res.appliedChineseTitleEnabled !== undefined
           ? Boolean(res.appliedChineseTitleEnabled)
           : (res.status?.summary?.chineseTitleEnabled !== undefined ? Boolean(res.status.summary.chineseTitleEnabled) : submittedTitle);
         const changedAny = res.changed !== false;
-        const needLsRestart = res.needsRestart !== undefined ? Boolean(res.needsRestart) : changedAny;
+        const needLsRestart = isGlobalNow ? false : (res.needsRestart !== undefined ? Boolean(res.needsRestart) : changedAny);
         hasPendingLsReload = needLsRestart;
         enhanceTierDirty = false;
         enhanceTitleDirty = false;
 
-        const resolveSuccess = (!changedAny && !needLsRestart)
-          ? () => t('enhance.result.alreadyApplied', {
-            tier: t(`enhance.tier.${actualTier}.short`),
-            title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+        const resolveSuccess = isGlobalNow
+          ? () => t((!changedAny) ? 'enhance.globalRules.alreadyApplied' : 'enhance.globalRules.applied', {
+            tier: t(`enhance.globalRules.tier.${actualTier}.short`)
           })
-          : () => t('enhance.result.appliedNeedRestartLs', {
-            tier: t(`enhance.tier.${actualTier}.short`),
-            title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
-          });
+          : ((!changedAny && !needLsRestart)
+            ? () => t('enhance.result.alreadyApplied', {
+              tier: t(`enhance.tier.${actualTier}.short`),
+              title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+            })
+            : () => t('enhance.result.appliedNeedRestartLs', {
+              tier: t(`enhance.tier.${actualTier}.short`),
+              title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+            }));
         showEnhancePromptResult(true, resolveSuccess);
         showEnhanceResultBox(true, resolveSuccess, { needsLsRestart: needLsRestart, needsHostRestart: false });
         if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveSuccess());
@@ -66330,7 +66397,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } finally {
       isEnhanceBusy = false;
       if (btnApplyEnhancePrompt) {
-        btnApplyEnhancePrompt.textContent = t('enhance.btn.applyPrompt');
+        btnApplyEnhancePrompt.textContent = isEnhanceGlobalRulesMode() ? t('enhance.globalRules.btnApply') : t('enhance.btn.applyPrompt');
       }
       syncEnhanceInteractiveDisabledState();
     }
@@ -66396,9 +66463,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (wantPrompt || wantTitle) {
           const resolveItemLabel = () => [wantPrompt ? t('enhance.preset.itemPrompt') : '', wantTitle ? t('enhance.preset.itemTitle') : ''].filter(Boolean).join(t('list.sep'));
           try {
+            const isGlobalNow = isEnhanceGlobalRulesMode();
             const payload = {};
-            if (wantPrompt) payload.promptTier = wantPrompt.enable ? 4 : 0;
-            if (wantTitle) payload.chineseTitle = Boolean(wantTitle.enable);
+            if (wantPrompt) payload.promptTier = wantPrompt.enable ? (isGlobalNow ? 2 : 4) : 0;
+            if (!isGlobalNow && wantTitle) payload.chineseTitle = Boolean(wantTitle.enable);
             const eRes = await invokeEnhanceApi('apply', payload);
             if (!eRes || !eRes.ok) {
               const errPayload = eRes;
@@ -66418,7 +66486,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
         }
 
-        if (wantLang) {
+        if (wantLang && !isPrismCompanionRuntime()) {
           try {
             const lRes = await invokeModulesApi('toggle', 'chinese', Boolean(wantLang.enable), {
               language: wantLang.enable ? 'zh-CN' : 'en',
@@ -81642,7 +81710,7 @@ svg[hidden] {
           <span id="ag-ns-enhance-badge" class="ag-ns-pill" data-i18n="settings.common.reading">读取中…</span>
         </div>
         <div class="ag-ns-control" style="justify-content:space-between;width:100%">
-          <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="enhancePromptTier">
+          <div id="ag-ns-seg-enhance-tier" class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="enhancePromptTier">
             <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="0">0 · <span data-i18n="enhance.tier.0.short">原版</span></button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="1">1 · <span data-i18n="enhance.tier.1.short">基础</span></button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="2">2 · <span data-i18n="enhance.tier.2.short">精简</span></button>
@@ -81650,13 +81718,13 @@ svg[hidden] {
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="4">4 · <span data-i18n="enhance.tier.4.short">极简</span></button>
           </div>
           <div class="ag-ns-control">
-            <button type="button" class="ag-ns-btn is-primary" data-ag-ns-action="enhanceApply" data-i18n="enhance.btn.applyPrompt">应用提示词与标题设置</button>
-            <button type="button" class="ag-ns-btn ag-ns-btn-danger" data-ag-ns-action="enhanceRestoreAll" data-i18n="enhance.restoreAll.btn">全部恢复官方默认</button>
+            <button type="button" id="ag-ns-btn-enhance-apply" class="ag-ns-btn is-primary" data-ag-ns-action="enhanceApply" data-i18n="enhance.btn.applyPrompt">应用提示词与标题设置</button>
+            <button type="button" id="ag-ns-btn-enhance-restore" class="ag-ns-btn ag-ns-btn-danger" data-ag-ns-action="enhanceRestoreAll" data-i18n="enhance.restoreAll.btn">全部恢复官方默认</button>
           </div>
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="enhanceChineseTitle">
+      <div id="ag-ns-row-enhance-title" class="ag-ns-row is-switch-row" data-switch-row="enhanceChineseTitle">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-enhanceChineseTitle" class="ag-ns-row-title" data-i18n="enhance.titlePatch.label">自动生成简体中文会话标题</div>
           <div id="ag-ns-desc-enhanceChineseTitle" class="ag-ns-row-desc" data-i18n="ns.enhanceTitle.desc">等长替换会话命名提示词，支持随时恢复英文</div>
@@ -83054,6 +83122,37 @@ svg[hidden] {
     if (enhBadge && status.enhanceBadgeText) {
       enhBadge.textContent = status.enhanceBadgeText;
       enhBadge.className = 'ag-ns-pill ' + (status.enhanceBadgeClass || '');
+    }
+    var enhDesc = byId(root, 'ag-ns-enhance-desc');
+    if (enhDesc && status.enhanceDescText) {
+      enhDesc.textContent = status.enhanceDescText;
+    }
+    var enhSeg = byId(root, 'ag-ns-seg-enhance-tier');
+    var isGlobalRules = status.enhanceMode === 'global_rules';
+    if (enhSeg && typeof enhSeg.querySelectorAll === 'function') {
+      var tierButtons = enhSeg.querySelectorAll('button[data-val]');
+      for (var ti = 0; ti < tierButtons.length; ti++) {
+        var tb = tierButtons[ti];
+        var tVal = tb.getAttribute('data-val');
+        var shouldHideBtn = isGlobalRules && (tVal === '3' || tVal === '4');
+        tb.hidden = Boolean(shouldHideBtn);
+        if (tb.style) tb.style.display = shouldHideBtn ? 'none' : '';
+        if (status.enhanceTierLabels && status.enhanceTierLabels[tVal]) {
+          tb.textContent = status.enhanceTierLabels[tVal];
+        }
+      }
+    }
+    var enhApplyBtn = byId(root, 'ag-ns-btn-enhance-apply');
+    if (enhApplyBtn && status.enhanceApplyText) {
+      enhApplyBtn.textContent = status.enhanceApplyText;
+    }
+    var enhRestoreBtn = byId(root, 'ag-ns-btn-enhance-restore');
+    if (enhRestoreBtn && status.enhanceRestoreText) {
+      enhRestoreBtn.textContent = status.enhanceRestoreText;
+    }
+    var enhTitleRow = byId(root, 'ag-ns-row-enhance-title');
+    if (enhTitleRow) {
+      enhTitleRow.hidden = Boolean(status.enhanceHideTitleRow);
     }
 
     // 紧邻免 TUN 代理开关的胶囊只在动态/异常状态出现（待重启、未注入、运行生效差异），稳态不重复显示「已启用/未启用」
@@ -91905,22 +92004,27 @@ if (typeof module !== 'undefined' && module.exports) {
 
 
         const enhSummary = currentEnhanceStatus?.summary || currentEnhanceStatus;
+        const isEnhGlobalRules = isEnhanceGlobalRulesMode();
+        const enhAllowedTiers = isEnhGlobalRules ? [0, 1, 2] : [0, 1, 2, 3, 4];
         const enhUnsupported = Boolean(currentEnhanceStatus && currentEnhanceStatus.supported === false);
         const enhSyncState = enhSummary?.syncState || null;
         const rawDiskTier = Number(enhSummary?.promptTier ?? enhSummary?.detectedTier ?? 0);
-        const actualDiskTier = [0, 1, 2, 3, 4].includes(rawDiskTier) ? rawDiskTier : 0;
+        const actualDiskTier = enhAllowedTiers.includes(rawDiskTier) ? rawDiskTier : (isEnhGlobalRules && rawDiskTier > 2 ? 2 : 0);
         const actualDiskTitle = Boolean(enhSummary?.chineseTitleEnabled);
-        const enhTierNum = [0, 1, 2, 3, 4].includes(Number(selectedEnhanceTier)) ? Number(selectedEnhanceTier) : actualDiskTier;
-        const enhClientUpdated = Boolean(!enhUnsupported && (enhSyncState === 'client_updated_mismatch' || enhSummary?.clientUpdatedSinceSave));
-        const enhDiskMismatch = Boolean(!enhUnsupported && (enhSyncState === 'saved_disk_mismatch' || enhSyncState === 'partial_mismatch'));
-        const enhPendingLs = Boolean(!enhUnsupported && (enhSyncState === 'pending_ls_restart' || hasPendingLsReload));
+        const rawSelTier = Number(selectedEnhanceTier);
+        const enhTierNum = enhAllowedTiers.includes(rawSelTier) ? rawSelTier : (isEnhGlobalRules && rawSelTier > 2 ? 2 : actualDiskTier);
+        const enhClientUpdated = Boolean(!isEnhGlobalRules && !enhUnsupported && (enhSyncState === 'client_updated_mismatch' || enhSummary?.clientUpdatedSinceSave));
+        const enhDiskMismatch = Boolean(!isEnhGlobalRules && !enhUnsupported && (enhSyncState === 'saved_disk_mismatch' || enhSyncState === 'partial_mismatch'));
+        const enhPendingLs = Boolean(!isEnhGlobalRules && !enhUnsupported && (enhSyncState === 'pending_ls_restart' || hasPendingLsReload));
         const hasEnhUnsavedDraft = Boolean(
           currentEnhanceStatus
           && !enhUnsupported
           && ((enhanceTierDirty && Number(enhTierNum) !== actualDiskTier)
-            || (enhanceTitleDirty && Boolean(enhanceTitleDraft) !== actualDiskTitle))
+            || (!isEnhGlobalRules && enhanceTitleDirty && Boolean(enhanceTitleDraft) !== actualDiskTitle))
         );
-        const diskTierShort = [0, 1, 2, 3, 4].includes(actualDiskTier) ? t(`enhance.tier.${actualDiskTier}.short`) : t('enhance.status.stock');
+        const diskTierShort = enhAllowedTiers.includes(actualDiskTier)
+          ? t(`${isEnhGlobalRules ? 'enhance.globalRules.tier.' : 'enhance.tier.'}${actualDiskTier}.short`)
+          : t('enhance.status.stock');
         const enhBadgeText = !currentEnhanceStatus
           ? t('enhance.status.unread')
           : (enhUnsupported
@@ -92133,6 +92237,16 @@ if (typeof module !== 'undefined' && module.exports) {
             autoGuardDisableRemove: agUnread || (!ag?.hookRegistered && !ag?.scriptInstalled),
             enhanceBadgeText: enhBadgeText,
             enhanceBadgeClass: enhBadgeClass,
+            enhanceMode: isEnhGlobalRules ? 'global_rules' : 'binary_patch',
+            enhanceDescText: isEnhGlobalRules ? t('ns.enhance.globalRulesDesc') : t('ns.enhance.desc'),
+            enhanceHideTitleRow: isEnhGlobalRules,
+            enhanceTierLabels: isEnhGlobalRules ? {
+              '0': t('enhance.globalRules.tier.0.short'),
+              '1': t('enhance.globalRules.tier.1.short'),
+              '2': t('enhance.globalRules.tier.2.short')
+            } : null,
+            enhanceApplyText: isEnhGlobalRules ? t('enhance.globalRules.btnApply') : t('enhance.btn.applyPrompt'),
+            enhanceRestoreText: isEnhGlobalRules ? t('enhance.globalRules.btnDisable') : t('enhance.restoreAll.btn'),
             proxyBadgeText: proxyBadge?.textContent || (currentProxyEnabled ? t('mod.proxy.badgeOk') : t('mod.proxy.badgeOff')),
             proxyDynamicBadgeText: (() => {
               const txt = String(proxyBadge?.textContent || '').trim();
@@ -92643,7 +92757,8 @@ if (typeof module !== 'undefined' && module.exports) {
             btnApplyEnhancePrompt.click();
             showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
           } else {
-            showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
+            const isGlobalNow = isEnhanceGlobalRulesMode();
+            showNativeSettingsToast(t(isGlobalNow ? 'enhance.globalRules.btnApplyBusy' : 'enhance.btn.applyPromptBusy'));
             const subTier = Number(selectedEnhanceTier);
             const subTitle = Boolean(enhanceTitleDraft);
             void (async () => {
@@ -92653,19 +92768,27 @@ if (typeof module !== 'undefined' && module.exports) {
                   showNativeSettingsToast(t('enhance.result.fail', { err: resolveSettingsErrorText(res, 'msg.unknownErr') }));
                   await refreshEnhanceStatus(false);
                 } else {
-                  const actTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier)) ? Number(res.appliedPromptTier) : subTier;
+                  const isGlobalRes = isGlobalNow || res?.mode === 'global_rules' || res?.status?.mode === 'global_rules';
+                  const allowedRes = isGlobalRes ? [0, 1, 2] : [0, 1, 2, 3, 4];
+                  const actTier = allowedRes.includes(Number(res.appliedPromptTier)) ? Number(res.appliedPromptTier) : subTier;
                   const actTitle = res.appliedChineseTitleEnabled !== undefined ? Boolean(res.appliedChineseTitleEnabled) : subTitle;
                   const chg = res.changed !== false;
-                  const needLs = res.needsRestart !== undefined ? Boolean(res.needsRestart) : chg;
+                  const needLs = isGlobalRes ? false : (res.needsRestart !== undefined ? Boolean(res.needsRestart) : chg);
                   hasPendingLsReload = needLs;
                   enhanceTierDirty = false;
                   enhanceTitleDirty = false;
                   if (res.status) applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
                   else await refreshEnhanceStatus(true, { forceSyncDrafts: true });
-                  showNativeSettingsToast(t((!chg && !needLs) ? 'enhance.result.alreadyApplied' : 'enhance.result.appliedNeedRestartLs', {
-                    tier: t(`enhance.tier.${actTier}.short`),
-                    title: actTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
-                  }));
+                  if (isGlobalRes) {
+                    showNativeSettingsToast(t(chg ? 'enhance.globalRules.applied' : 'enhance.globalRules.alreadyApplied', {
+                      tier: t(`enhance.globalRules.tier.${actTier}.short`)
+                    }));
+                  } else {
+                    showNativeSettingsToast(t((!chg && !needLs) ? 'enhance.result.alreadyApplied' : 'enhance.result.appliedNeedRestartLs', {
+                      tier: t(`enhance.tier.${actTier}.short`),
+                      title: actTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+                    }));
+                  }
                 }
               } catch (e) {
                 showNativeSettingsToast(t('enhance.result.fail', { err: translateBackendText(e?.message) || t('msg.unknownErr') }));
@@ -92843,7 +92966,7 @@ if (typeof module !== 'undefined' && module.exports) {
     earlyDisposeHooks.push(() => hostSettingsCtrl?.dispose?.());
     earlyDisposeHooks.push(() => { if (nsEnhanceRestoreArmTimer) { clearTimeout(nsEnhanceRestoreArmTimer); nsEnhanceRestoreArmTimer = null; } });
   }
-  if (typeof createSidebarAccountController === 'function') {
+  if (!isPrismCompanionRuntime() && typeof createSidebarAccountController === 'function') {
     sidebarAccountCtrl = createSidebarAccountController({
       t,
       getState: () => {
@@ -117364,7 +117487,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     return null;
   }
   function ensureMenuBarThemeSwitch() {
-    if (state.disposed || typeof AGThemeTriSwitch === 'undefined') return null;
+    if (isPrismCompanionRuntime() || state.disposed || typeof AGThemeTriSwitch === 'undefined') return null;
     if (menuBarThemeSwitch?.host?.isConnected) {
       menuBarThemeSwitch.sync(themeTransitionTargetMode || currentThemeMode, resolveTheme());
       try {
@@ -136793,7 +136916,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         });
       }
       const latestSessionRecForNp = newestPollCall || (Array.isArray(state.sessionCalls) && state.sessionCalls.length ? state.sessionCalls[state.sessionCalls.length - 1] : null);
-      if (nextPromptEnabled && !state.compacting && id === state.route
+      if (!isPrismCompanionRuntime() && nextPromptEnabled && !state.compacting && id === state.route
         && latestSessionRecForNp && latestSessionRecForNp.status === 'final'
         && !state.livePendingRequest && typeof maybeRequestNextPromptPrediction === 'function') {
         void maybeRequestNextPromptPrediction({ routeId: id, source: 'poll-final' });
@@ -136982,7 +137105,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         if (!hadPreviousScan || force || nextScanFingerprint !== prevScanFingerprint) {
           render();
         }
-        if (nextPromptEnabled && !state.compacting && id === state.route && typeof maybeRequestNextPromptPrediction === 'function') {
+        if (!isPrismCompanionRuntime() && nextPromptEnabled && !state.compacting && id === state.route && typeof maybeRequestNextPromptPrediction === 'function') {
           void maybeRequestNextPromptPrediction({ routeId: id, source: 'scan-done' });
         }
       }
@@ -142171,14 +142294,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           topRow.className = 'quota-subcard-row';
           const left = document.createElement('span');
           left.className = 'quota-acct-email';
+          const formatAccountTierLabel = (rawName, rawId) => {
+            const nameStr = String(rawName || '').trim();
+            const idStr = String(rawId || '').trim();
+            const isRawTierId = (val) => /^(?:g1-[a-z0-9-]+-tier|(?:free|standard|pro|plus|ultra)-tier|teams_tier_[a-z0-9_]+)$/i.test(val);
+            if (nameStr && nameStr !== '未知' && !isRawTierId(nameStr)) return nameStr;
+            for (const cand of [idStr, nameStr]) {
+              if (!cand || cand === '未知') continue;
+              const lower = cand.toLowerCase();
+              if (/ultra.*20x|20x.*ultra/i.test(lower)) return 'Google AI Ultra 20x';
+              if (/ultra.*5x|5x.*ultra/i.test(lower)) return 'Google AI Ultra 5x';
+              if (/ultra/i.test(lower)) return 'Google AI Ultra';
+              if (/^g1-pro-tier$|teams_tier_pro|\bpro\b/i.test(lower)) return 'Google AI Pro';
+              if (/^g1-plus-tier$|teams_tier_plus|\bplus\b/i.test(lower)) return 'Google AI Plus';
+              if (/^(free|standard)-tier$|teams_tier_free/i.test(lower)) return 'Free';
+            }
+            return (nameStr && nameStr !== '未知') ? nameStr : idStr;
+          };
           const resolveAccountTierLabel = (a) => {
             if (!a) return '';
             const curEmail = ANTIGRAVITY_TOKEN_DATA.planStatus?.email;
             if (a.isActive && curEmail && (typeof normalizeEmail === 'function' ? normalizeEmail(a.email) === normalizeEmail(curEmail) : a.email === curEmail)) {
               const curName = ANTIGRAVITY_TOKEN_DATA.planStatus?.tierName;
-              if (curName && curName !== '未知') return curName;
+              if (curName && curName !== '未知') return formatAccountTierLabel(curName, a.tierId);
             }
-            return a.tierName || a.tierId || '';
+            return formatAccountTierLabel(a.tierName, a.tierId);
           };
           const accTierLabel = resolveAccountTierLabel(acc);
           const dispLabelEmail = preferMasked ? (acc.maskedEmail || acc.email) : acc.email;
@@ -142345,7 +142485,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             const detailParts = [];
             if (meta?.stage) detailParts.push(meta.stage);
             if (meta?.targetHost) detailParts.push(meta.targetHost);
-            if (meta?.httpStatus != null) detailParts.push(`HTTP ${meta.httpStatus}`);
+            if (meta?.httpStatus != null && Number(meta.httpStatus) > 0) detailParts.push(`HTTP ${meta.httpStatus}`);
             const translatedErr = typeof translateBackendText === 'function' ? translateBackendText(acc.lastQuotaError) : acc.lastQuotaError;
             const detailStr = detailParts.length ? `[${detailParts.join(' · ')}] ${translatedErr}` : translatedErr;
             errRow.textContent = t('accounts.quotaStageErr', { detail: detailStr });
@@ -142404,6 +142544,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     } else if (lr?.toEmail) {
       resolvedNote = t('accounts.lastSwitchedTo', { email: lr.toEmail });
     }
+    if (!resolvedNote && ov.autoSwitch?.enabled && dispState.key === 'watching' && hasLiveHttpBridge() && typeof window?.contextMeterAPI?.accountsAction !== 'function') {
+      resolvedNote = t('accounts.liveModeManualRestartHint');
+    }
 
     if (lastNote) lastNote.textContent = resolvedNote;
     if (tabReasonEl) {
@@ -142421,7 +142564,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     }
     if (tabRuleEl) {
       const candsLen = Array.isArray(activeRuleCfg?.candidates) ? activeRuleCfg.candidates.length : 0;
-      tabRuleEl.textContent = `${liveRuleSummary.text} · ${candsLen}`;
+      tabRuleEl.textContent = `${liveRuleSummary.text} · ${t('accounts.ruleCandidatesCount', { count: candsLen })}`;
     }
     if (!editingDraft) {
       const cfg = ov.autoSwitch || {};
@@ -142810,11 +142953,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
       const isOk = out.ok === true;
       const isPartialOAuthQuotaWarn = isOk && action === 'oauth_login' && out.quotaOk === false && Boolean(out.quotaError);
-      const rawFb = isPartialOAuthQuotaWarn
+      let rawFb = isPartialOAuthQuotaWarn
         ? `${out.account?.email ? `${out.account.email} ` : ''}${translateBackendText(out.quotaError)}`
         : (isOk
           ? (out.message || t('accounts.actionDone'))
           : (out.error || out.message || t('accounts.actionFail')));
+      if (!isOk && action === 'refresh_quota' && extraPayload?.email) {
+        const targetNorm = typeof normalizeEmail === 'function'
+          ? normalizeEmail(extraPayload.email)
+          : String(extraPayload.email).trim().toLowerCase();
+        const accts = Array.isArray(accountsUiState.overview?.accounts) ? accountsUiState.overview.accounts : [];
+        const matchedAcc = accts.find((a) => {
+          const accEmail = typeof normalizeEmail === 'function'
+            ? normalizeEmail(a?.email)
+            : String(a?.email || '').trim().toLowerCase();
+          return Boolean(targetNorm && accEmail === targetNorm);
+        });
+        if (matchedAcc?.lastQuotaError) {
+          rawFb = t('accounts.refreshSingleFailed', { email: matchedAcc.maskedEmail || extraPayload.email });
+        }
+      }
       accountsUiState.feedback = typeof translateBackendText === 'function' ? translateBackendText(rawFb) : rawFb;
       const isPendingRestartSwitch = !isOk && action === 'switch' && (out.pendingRestart === true || out.restartPending === true);
       accountsUiState.feedbackTone = isOk ? (isPartialOAuthQuotaWarn || out.restartPending ? 'info' : 'success') : (isPendingRestartSwitch ? 'info' : 'error');
@@ -143521,7 +143679,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: 'a5c152b123da78e0',
+    buildId: '88fba30051dc894a',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

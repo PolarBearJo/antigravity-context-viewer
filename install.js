@@ -204,6 +204,7 @@ async function tryHotInjectDetailed(options = {}) {
     let cachedSettings = null;
     let cachedHistory = null;
     let cachedChineseConfig = null;
+    let cachedNotificationI18n = null;
     try {
       const { collectTokenHistoryAsync, getPluginSettings } = require('./meter-collector');
       const { loadModulesConfig } = require('./modules-config');
@@ -211,9 +212,28 @@ async function tryHotInjectDetailed(options = {}) {
       if (settingsSnap && settingsSnap.ok) cachedSettings = settingsSnap;
       const modCfg = loadModulesConfig({ stateDir });
       if (modCfg?.modules?.chinese) cachedChineseConfig = modCfg.modules.chinese;
+      cachedNotificationI18n = {
+        enabled: modCfg?.modules?.notificationI18n?.enabled !== false,
+        language: modCfg?.modules?.notificationI18n?.enabled === false ? 'en' : 'zh-CN'
+      };
       const historyData = await collectTokenHistoryAsync({ force: true });
       if (historyData && !historyData.loading) cachedHistory = historyData;
     } catch { }
+    let notificationI18nBundle = null;
+    if (process.platform === 'darwin' && cachedNotificationI18n?.enabled !== false) {
+      try {
+        const notifPath = [
+          path.join(bundleRoot, 'macos-notification-i18n.js'),
+          path.join(__dirname, 'macos-notification-i18n.js'),
+          path.join(stateDir, 'live-runtime', 'macos-notification-i18n.js'),
+          path.join(stateDir, 'live-runtime', 'src', 'runtime', 'macos-notification-i18n.js')
+        ].find(p => fs.existsSync(p));
+        if (notifPath) {
+          const notifRaw = fs.readFileSync(notifPath, 'utf8');
+          notificationI18nBundle = `(function(){try{var _c=${JSON.stringify(cachedNotificationI18n)};window.__AGY_NOTIFICATION_I18N_CONFIG__=_c;globalThis.__AGY_NOTIFICATION_I18N_CONFIG__=_c;if(window.__AGY_NOTIFICATION_I18N_HOOKED__){return;}\n${notifRaw}\n}catch(e){if(typeof console!=="undefined"&&console.warn)console.warn("[AGY-notif-i18n-CDP]",e);}})();`;
+        }
+      } catch { }
+    }
 
     for (const target of targets) {
       const targetOrigin = new URL(target.url).origin;
@@ -243,11 +263,18 @@ async function tryHotInjectDetailed(options = {}) {
             verified: liveProbeOk
           }));
         }
+        const isPrismCompanion = Boolean(
+          process.platform === 'darwin'
+          && process.env.AG_METER_TEST_MODE !== '1'
+          && (fs.existsSync(path.join(bundleRoot, 'macos-setup', 'attach-prism-launcher.sh')) || fs.existsSync(path.join(__dirname, 'macos-setup', 'attach-prism-launcher.sh')))
+          && (fs.existsSync(path.join(bundleRoot, 'macos-notification-i18n.js')) || fs.existsSync(path.join(__dirname, 'macos-notification-i18n.js')))
+        );
         await evalExpr('window.__AGContextMeterHotReloadContext=' + JSON.stringify({
           expectedVersion: pkgVersion,
           source: options.source || 'cli',
           hotInjectedAt: Date.now(),
-          preferLiveHost: Boolean(liveCoversOrigin && (options.preferLiveHost || liveProbeOk))
+          preferLiveHost: Boolean(liveCoversOrigin && (options.preferLiveHost || liveProbeOk)),
+          ...(isPrismCompanion ? { prismCompanionMode: true } : {})
         }));
 
         if (cachedSettings) {
@@ -264,6 +291,19 @@ async function tryHotInjectDetailed(options = {}) {
         if (evalRes && !evalRes.exceptionDetails) {
           winEntry.injected = true;
           report.injectedCount++;
+          if (notificationI18nBundle) {
+            try {
+              const notifReady = await evalExpr('Boolean(window.__AGY_NOTIFICATION_I18N_HOOKED__)', 2500).catch(() => null);
+              if (!notifReady?.result?.value) {
+                const notifRes = await evalExpr(notificationI18nBundle, 8000);
+                winEntry.notificationI18nInjected = Boolean(notifRes && !notifRes.exceptionDetails);
+              } else {
+                winEntry.notificationI18nInjected = true;
+              }
+            } catch (notifErr) {
+              winEntry.notificationI18nError = notifErr?.message || String(notifErr);
+            }
+          }
           try {
             const verifyRes = await evalExpr(`(async () => {
               const api = window.__AGContextMeter;
@@ -1086,7 +1126,7 @@ function getRendererBuildId(filePath = null) {
 function getWatchBundleBuildId(baseDir = null) {
   try {
     const root = baseDir || __dirname;
-    const files = ['meter-core.js', 'meter-renderer.js', 'live-host.js', 'live-i18n.js', 'host-recovery.js', 'host-guard.js', 'autostart.js', 'meter-collector.js', 'meter-storage.js', 'meter-proxy.js', 'meter-cli-launcher.js', 'meter-cli-monitor.js', 'meter-cli-adapter.js', 'meter-cli-companion.js', 'meter-cli-ui.js', 'meter-context-unlock.js', 'meter-enhance.js', 'meter-rehydrate.js', 'meter-autoguard.js', 'meter-accounts.js', 'meter-task-quota.js', 'meter-next-prompt.js', 'macos-binary-utils.js', 'local-api.js', 'modules-config.js', 'asar-engine.js', 'package.json'];
+    const files = ['meter-core.js', 'meter-renderer.js', 'live-host.js', 'live-i18n.js', 'macos-notification-i18n.js', 'global-rules.js', 'host-recovery.js', 'host-guard.js', 'autostart.js', 'meter-collector.js', 'meter-storage.js', 'meter-proxy.js', 'meter-cli-launcher.js', 'meter-cli-monitor.js', 'meter-cli-adapter.js', 'meter-cli-companion.js', 'meter-cli-ui.js', 'meter-context-unlock.js', 'meter-enhance.js', 'meter-rehydrate.js', 'meter-autoguard.js', 'meter-accounts.js', 'meter-task-quota.js', 'meter-next-prompt.js', 'macos-binary-utils.js', 'local-api.js', 'modules-config.js', 'asar-engine.js', 'package.json'];
     const statParts = [];
     const existingPaths = [];
     for (const f of files) {

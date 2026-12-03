@@ -31,9 +31,15 @@ const {
   syncPricingCatalogAsync
 } = require('./meter-collector');
 const { normalizeProxyUrl, normalizeBypassListForCompare, parseAndValidateProxyUrl, redactProxyUrl } = require('./meter-proxy');
-const { getStateDir, findAsarPath, builtinAsar } = require('./asar-engine');
+const { getStateDir, findAsarPath, builtinAsar, isIsolatedTestPath } = require('./asar-engine');
 const { PROJECT_VERSION, getHostCoreBuildId } = require('./modules-config');
 const { compareVersions } = require('./meter-core');
+
+function sanitizeLiveOptionalPath(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) return null;
+  const trimmed = rawPath.trim();
+  return isIsolatedTestPath(trimmed) ? trimmed : null;
+}
 
 function resolveLiveHostTargetVersion() {
   const envVer = String(process.env.AG_HOST_VERSION || '').trim();
@@ -110,6 +116,24 @@ function resolveLiveBootChineseSnapshot(customAsarPath = null) {
   return snap;
 }
 try { resolveLiveBootChineseSnapshot(); } catch { }
+
+function hasLiveNotificationI18nAsset() {
+  if (process.platform !== 'darwin') return false;
+  const candidates = [
+    path.resolve(__dirname, 'macos-notification-i18n.js'),
+    path.join(getStateDir(), 'live-runtime', 'macos-notification-i18n.js'),
+    path.join(getStateDir(), 'live-runtime', 'src', 'runtime', 'macos-notification-i18n.js')
+  ];
+  return candidates.some(p => fs.existsSync(p));
+}
+
+function isPrismCustomCompanionBuild(baseDir = __dirname) {
+  if (process.platform !== 'darwin') return false;
+  if (process.env.AG_METER_TEST_MODE === '1' || process.env.AG_ALLOW_UPSTREAM_SELF_UPDATE === '1') return false;
+  const root = baseDir || __dirname;
+  return fs.existsSync(path.join(root, 'macos-setup', 'attach-prism-launcher.sh'))
+    && fs.existsSync(path.join(root, 'macos-notification-i18n.js'));
+}
 
 function buildLiveRuntimeModulesMeta(cfg, customAsarPath = null) {
   const diskProxy = cfg?.modules?.proxy || {};
@@ -388,30 +412,56 @@ function createLiveRequestHandler({
           res.end(JSON.stringify({ ok: true, data: result }));
           return;
         }
-        if (req.url === '/context-unlock-apply') {
-          const opts = { ...(request || {}) };
+        if (req.url === '/context-unlock-apply' || req.url === '/context-unlock-restore') {
+          const isRestore = req.url === '/context-unlock-restore';
+          const safeTarget = sanitizeLiveOptionalPath(request?.targetPath || request?.binaryPath);
+          const safeBackup = sanitizeLiveOptionalPath(request?.backupDir);
+          if (process.platform === 'darwin' && !safeTarget) {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              ok: false,
+              code: 'MACOS_SIGNATURE_PROTECTED',
+              error: 'macOS 免改盘保护已拦截：修改 Antigravity.app 内置 language_server 会破坏 Apple 官方签名与自动更新，已禁止写入客户端二进制。'
+            }));
+            return;
+          }
+          const opts = {
+            ...(request?.mode !== undefined ? { mode: request.mode } : {}),
+            ...(request?.limitTokens !== undefined ? { limitTokens: request.limitTokens } : {}),
+            ...(safeTarget ? { targetPath: safeTarget } : {}),
+            ...(safeBackup ? { backupDir: safeBackup } : {})
+          };
           if (opts.syncConfigFiles === undefined && !opts.backupDir) opts.syncConfigFiles = true;
-          const result = await applyContextUnlockAsync(opts);
+          const result = isRestore ? await restoreContextUnlockAsync(opts) : await applyContextUnlockAsync(opts);
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(result));
           return;
         }
-        if (req.url === '/context-unlock-restore') {
-          const opts = { ...(request || {}) };
-          if (opts.syncConfigFiles === undefined && !opts.backupDir) opts.syncConfigFiles = true;
-          const result = await restoreContextUnlockAsync(opts);
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(result));
-          return;
-        }
+        const hasIsolatedEnhanceTargets = Array.isArray(request?.targets) &&
+          request.targets.length > 0 &&
+          request.targets.every(t => sanitizeLiveOptionalPath(typeof t === 'string' ? t : t?.path));
         if (req.url === '/enhance-status') {
+          if (process.platform === 'darwin' && !hasIsolatedEnhanceTargets) {
+            const { getGlobalRulesStatusAsync } = require('./global-rules');
+            const result = await getGlobalRulesStatusAsync({});
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true, data: result }));
+            return;
+          }
           const { getEnhanceStatusAsync } = require('./meter-enhance');
-          const result = await getEnhanceStatusAsync(request || {});
+          const result = await getEnhanceStatusAsync(hasIsolatedEnhanceTargets ? request : {});
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ok: true, data: result }));
           return;
         }
         if (req.url === '/enhance-apply') {
+          if (process.platform === 'darwin' && !hasIsolatedEnhanceTargets) {
+            const { applyGlobalRuleTierAsync, sanitizeGlobalRulesPayload } = require('./global-rules');
+            const result = await applyGlobalRuleTierAsync(sanitizeGlobalRulesPayload(request || {}), {});
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(result));
+            return;
+          }
           const { applyEnhancePatchAsync } = require('./meter-enhance');
           const result = await applyEnhancePatchAsync(request || {});
           res.setHeader('Content-Type', 'application/json');
@@ -419,13 +469,31 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/enhance-restore') {
+          if (process.platform === 'darwin' && !hasIsolatedEnhanceTargets) {
+            const { restoreGlobalRulesAsync } = require('./global-rules');
+            const result = await restoreGlobalRulesAsync({});
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(result));
+            return;
+          }
           const { restoreAllEnhanceAsync } = require('./meter-enhance');
-          const result = await restoreAllEnhanceAsync(request || {});
+          const result = await restoreAllEnhanceAsync(hasIsolatedEnhanceTargets ? request : {});
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(result));
           return;
         }
         if (req.url === '/restart-language-servers') {
+          if (process.platform === 'darwin') {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              ok: true,
+              skipped: true,
+              killed: [],
+              failed: [],
+              message: 'macOS 全局规则模式无需重启语言服务，下一轮对话自动生效'
+            }));
+            return;
+          }
           const { restartLanguageServersAsync } = require('./meter-enhance');
           const result = await restartLanguageServersAsync();
           res.setHeader('Content-Type', 'application/json');
@@ -714,6 +782,18 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/check-update') {
+          if (isPrismCustomCompanionBuild(rootDir)) {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              ok: true,
+              hasUpdate: false,
+              currentVersion: PROJECT_VERSION,
+              latestVersion: PROJECT_VERSION,
+              isCustomFork: true,
+              message: '当前为 macOS Obsidian Prism 共存定制版，请通过本地仓库 git pull 同步定制更新'
+            }));
+            return;
+          }
           const result = await checkUpdateAsync({
             force: request?.force === true,
             allowBetaUpdates: typeof request?.allowBetaUpdates === 'boolean' ? request.allowBetaUpdates : undefined,
@@ -776,6 +856,15 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/apply-update') {
+          if (_applyUpdateAsync === applyUpdateAsync && isPrismCustomCompanionBuild(rootDir)) {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({
+              ok: false,
+              blockedByCustomBuild: true,
+              error: '当前为 macOS Obsidian Prism 共存定制版，已拦截上游通用更新包，避免覆盖定制模式与通知汉化；请通过 git pull 更新。'
+            }));
+            return;
+          }
           activeApplyUpdateCount += 1;
           let result;
           try {
@@ -1531,8 +1620,8 @@ module.exports = {
   discoverCdpPageOrigins,
   parseInitialOriginsEnv,
   inspectLiveCdpState,
-  discoverCdpPageOrigins,
   isExternalWatchDaemonRunning,
+  isPrismCustomCompanionBuild,
   reinjectMissingCdpPagesIfNeeded,
   resolveLiveHostCdpPort,
   startLiveHost

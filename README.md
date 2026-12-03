@@ -1,6 +1,59 @@
-# Antigravity 对话上下文查看器与 Token 用量看板
+# Antigravity 对话上下文查看器与 Token 用量看板（Obsidian Prism 伴侣 · macOS 免改盘版）
 
 **简体中文** · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
+
+> [!NOTE]
+> **版权溯源、开源许可隔离与免责声明**
+> - **原作者与上游项目（MIT License）**：本分支基于 [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer)（原作者 **[ELVISCHEN](https://github.com/elviscjn-cjn)**，已同步上游 **`v0.9.5`** / `63539ac`，**MIT License**）。核心上下文监控、配额池追踪、账本热力图、API 费用对比、多账号 OAuth 池与免改盘热注入引擎著作权归原作者及上游社区贡献者所有，仓库完整保留 [LICENSE](./LICENSE)、[CONTRIBUTORS.md](./CONTRIBUTORS.md) 与 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
+> - **与 Obsidian Prism 的协议隔离声明（MIT vs GPL-3.0）**：[`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) 采用 **GPL-3.0** 协议，而本仓库保持 **MIT License**。本仓库**不包含、不分发、不复制任何 Obsidian Prism 的源码、图标、样式或脚本**，亦与 `RMvdesi/obsidian-prism` 无官方隶属或背书关系。两个项目完全独立运行，仅通过 Antigravity 本地 CDP 调试端口（`DevToolsActivePort` / `--remote-debugging-port`）协同挂载；用户须自行前往 Obsidian Prism 官方仓库安装主插件并遵守其 GPL-3.0 条款。
+> - **商标与免责声明**：`Antigravity`、`Google`、`Obsidian Prism` 等名称及标识均归其各自权利人所有。本项目为非官方社区开源工具；macOS 免改盘方案不修改客户端应用包与数字签名，完整保留官方自动更新能力。
+
+---
+
+## ✨ macOS 免改盘 + Obsidian Prism 伴侣说明与快速安装
+
+为与 **Obsidian Prism**（光学主题、整页汉化、下一句预测与工作台美化）和平共存并避免功能重叠，本分支在完整保留上游 `v0.9.5` 核心与能力的基础上，通过运行时 `prismCompanionMode` 自动避让与 Prism 重叠的界面入口，并强化 macOS 专项体验：
+
+- **界面无重叠自动协同**：在伴侣模式下自动隐藏 `#composer-status-bar`、下一句预测 `nextPromptEnabled`、侧栏账号控件、菜单栏主题切换及整页中文脚本；聚焦顶栏极简环形胶囊、每轮回复尾部统计角标，以及上下文/速率/账本热力图/API 费用/多账号共享池。
+- **独立 macOS 通知中心汉化（[macos-notification-i18n.js](macos-notification-i18n.js)）**：无 DOM 扫描、无 `MutationObserver`，仅包裹系统通知接口（不写入 `__AGY_I18N_*` 标志），与 Prism 和平共存。
+- **macOS 免改盘三档全局规则（[global-rules.js](global-rules.js)）**：在「回答与工具使用规则」页提供 `0 / 1 / 2` 档全局防幻觉与行为规则，读写 `~/.gemini/config/rules/anti-hallucination-guardrails.md`，不触碰应用签名。
+- **macOS 系统代理探测与账号体验修复**：新增 `scutil --proxy` / 环境变量自动代理回退（插件显式代理优先），优化超时错误展示、同 PID 手动切号核验与单账号刷新报错去重，并防止内置在线更新误覆盖自定义伴侣构建。
+- **完整定制细节见**：[macos-setup/CUSTOMIZATIONS.md](macos-setup/CUSTOMIZATIONS.md)。
+
+### macOS 前置依赖
+- **macOS**：Apple Silicon / Intel + 官方原版 `/Applications/Antigravity.app`
+- **Node.js `>= 22.4`**：建议通过 Homebrew 安装（`brew install node`）；本项目无需第三方 npm 运行依赖，**无需运行 `npm install`**
+
+### 部署方式（推荐通过启动器启动 Antigravity）
+
+> [!IMPORTANT]
+> **请通过启动器 `.app` 启动 Antigravity（不要直接点击官方原版图标）**
+> - 直接打开原版 `/Applications/Antigravity.app` 不会开启 CDP 调试端口，导致 Obsidian Prism 与本插件无法注入生效。客户端裸开或刚完成官方更新时，点击一次启动器确认重启即可恢复挂载；建议将启动器图标拖入程序坞（Dock）。
+> - 本仓库不预打包 `.app` 文件，而是在运行脚本后按本机路径现场生成：`~/Applications/Antigravity Prism.app`（路线 A）或 `/Applications/Antigravity 启动器.app`（路线 B）。
+
+- **路线 A（推荐，一条命令同时部署 Obsidian Prism + 本伴侣）**：
+  脚本在确认后会从 [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) 实时拉取主插件并绑定本伴侣，不夹带任何第三方 GPL-3.0 源码：
+  ```bash
+  git clone https://github.com/PolarBearJo/antigravity-context-viewer.git
+  cd antigravity-context-viewer
+  ./macos-setup/install-all.sh --all
+  # 仅装双插件本体（不改 CLI 与全局规则）：./macos-setup/install-all.sh
+  # 同步新版 Obsidian Prism 并补挂伴侣：./macos-setup/install-all.sh --update-prism
+  # 仅绑定/解绑已有 Antigravity Prism.app：./macos-setup/attach-prism-launcher.sh --all  (或 --detach)
+  ```
+- **路线 B（独立使用，不装 Obsidian Prism）**：
+  ```bash
+  ./macos-setup/install-macos-launcher.sh --all
+  ```
+- **卸载与清理**：
+  ```bash
+  ./macos-setup/uninstall-macos-launcher.sh       # 仅卸载本插件并无损解绑 Prism 挂钩
+  ./macos-setup/install-all.sh --uninstall-all    # 同时卸载 Obsidian Prism 与本伴侣
+  ```
+
+---
+
+## 上游说明（v0.9.5）
 
 给 Antigravity 桌面客户端补上上下文和用量信息. 方便查看当前会话用了多少上下文. 各模型还剩多少额度. 以及历史 Token 消耗.
 

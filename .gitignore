@@ -18,6 +18,7 @@ releases/
 # Local development records
 .local/
 HANDOFF_NEXT_SESSION.md
+PROJECT_STATE.md
 scripts/benchmark_result.json
 scripts/capture-v080-screenshots.js
 

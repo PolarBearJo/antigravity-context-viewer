@@ -1,6 +1,43 @@
-# Antigravity Context & Token Viewer
+# Antigravity Context & Token Viewer (macOS Patch-Free Obsidian Prism Companion)
 
 [简体中文](README.md) · **English** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
+
+> [!NOTE]
+> **Copyright Attribution, License Boundary & Trademarks**
+> - **Upstream Project (MIT License)**: This branch tracks [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer) by **[ELVISCHEN](https://github.com/elviscjn-cjn)** (**`v0.9.5`** / `63539ac`, MIT License). Original telemetry, pricing, hot-reload architecture, and credits in [`LICENSE`](LICENSE), [`CONTRIBUTORS.md`](CONTRIBUTORS.md), and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) remain intact.
+> - **MIT / GPL-3.0 Separation from Obsidian Prism**: [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) is licensed under **GPL-3.0**. This repository remains **MIT-licensed** and contains **no Obsidian Prism source code, icons, styles, or assets**, with no affiliation or endorsement. Users install Obsidian Prism separately from its official repository under GPL-3.0; both tools operate independently via Antigravity's standard CDP debugging port.
+> - **Trademarks & Disclaimer**: `Antigravity`, `Google`, and `Obsidian Prism` are trademarks of their respective owners. This is an unofficial community tool; on macOS it runs patch-free to preserve Apple code signatures and official auto-updates.
+
+### macOS Companion Mode & Quick Setup (`v0.9.5`)
+
+Built on upstream **`v0.9.5`**, this fork keeps full upstream compatibility while enabling **Plan B (`prismCompanionMode`)** automatically on macOS when the Prism companion assets are present:
+
+- **Overlap-Free UI Coexistence**: Automatically suppresses `#composer-status-bar`, `nextPromptEnabled`, `sidebarAccountCtrl`, `ensureMenuBarThemeSwitch`, and full-page DOM i18n so Obsidian Prism handles themes, localization, and next-prompt without conflicts, while keeping the topbar ring, per-turn footer stats, quota pools, ledger heatmaps, API pricing, and v0.9.5 panels.
+- **Standalone macOS Notification i18n ([`macos-notification-i18n.js`](macos-notification-i18n.js))**: Translates macOS Notification Center / `window.Notification` prompts without DOM scanning or writing `__AGY_I18N_*` flags.
+- **3-Tier macOS Global Rules ([`global-rules.js`](global-rules.js))**: Configures tiers `0 / 1 / 2` in `~/.gemini/config/rules/anti-hallucination-guardrails.md` without modifying signed binaries.
+- **macOS Proxy Fallback, Account Fixes & Update Guard**: Adds `scutil --proxy` and env proxy fallback ([`meter-proxy.js`](meter-proxy.js)), clean timeout error/tier formatting and same-PID manual switch verification ([`meter-accounts.js`](meter-accounts.js)), plus custom-build update protection in [`live-host.js`](live-host.js). See [`macos-setup/CUSTOMIZATIONS.md`](macos-setup/CUSTOMIZATIONS.md).
+
+- **Requires**: macOS + official `/Applications/Antigravity.app` + Node.js `>= 22.4` (no `npm install` needed).
+- **Option A (Recommended · Obsidian Prism + Companion)**:
+  ```bash
+  git clone https://github.com/PolarBearJo/antigravity-context-viewer.git
+  cd antigravity-context-viewer
+  ./macos-setup/install-all.sh --all
+  # Or attach to an existing Antigravity Prism.app: ./macos-setup/attach-prism-launcher.sh --all
+  ```
+- **Option B (Standalone without Obsidian Prism)**:
+  ```bash
+  ./macos-setup/install-macos-launcher.sh --all
+  ```
+- **Uninstall**:
+  ```bash
+  ./macos-setup/uninstall-macos-launcher.sh      # Detach companion only
+  ./macos-setup/install-all.sh --uninstall-all   # Remove both Obsidian Prism and companion
+  ```
+
+---
+
+## Upstream Overview (`v0.9.5`)
 
 See how much context your conversation uses, how fast the model responds, and how many tokens you have used across the desktop app and CLI, right from the Google Antigravity 2.x toolbar.
 

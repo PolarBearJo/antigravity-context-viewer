@@ -3672,3 +3672,416 @@ test('动态读取已安装客户端版本号并拼装官方一致 User-Agent，
     'antigravity/hub/2.36.0 (os_type=windows; arch=amd64)'
   );
 });
+
+test('账号与共享池 6 项修复及 Prism 伴侣共存回归：系统代理兜底、免改盘核验、HTTP 0 清洗、套餐展示名、伴侣屏蔽与更新拦截', async () => {
+  const liveHostMod = require('./live-host');
+  const tmpDir = makeTempDir('acm-acct-6fixes-');
+  const targetSrv = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, via: req.url }));
+  });
+  let connectHits = 0;
+  const proxySrv = http.createServer((_req, res) => {
+    res.writeHead(404);
+    res.end();
+  });
+  proxySrv.on('connect', (req, clientSocket, head) => {
+    connectHits++;
+    const [host, portRaw] = String(req.url || '').split(':');
+    const serverSocket = net.connect(Number(portRaw) || 80, host === 'example.invalid' ? '127.0.0.1' : host, () => {
+      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head && head.length) serverSocket.write(head);
+      serverSocket.pipe(clientSocket);
+      clientSocket.pipe(serverSocket);
+    });
+    serverSocket.on('error', () => {
+      try { clientSocket.destroy(); } catch { }
+    });
+  });
+
+  try {
+    await new Promise(r => targetSrv.listen(0, '127.0.0.1', r));
+    await new Promise(r => proxySrv.listen(0, '127.0.0.1', r));
+    const targetPort = targetSrv.address().port;
+    const proxyPort = proxySrv.address().port;
+
+    // 1A. macOS scutil --proxy 解析与 ExceptionsList 保留
+    const sampleScutil = [
+      '<dictionary> {',
+      '  ExceptionsList : <array> {',
+      '    0 : *.local',
+      '    1 : 169.254/16',
+      '    2 : bypass.invalid',
+      '  }',
+      '  HTTPEnable : 1',
+      `  HTTPPort : ${proxyPort}`,
+      '  HTTPProxy : 127.0.0.1',
+      '  HTTPSEnable : 1',
+      `  HTTPSPort : ${proxyPort}`,
+      '  HTTPSProxy : 127.0.0.1',
+      '  SOCKSEnable : 1',
+      `  SOCKSPort : ${proxyPort + 1}`,
+      '  SOCKSProxy : 127.0.0.1',
+      '}'
+    ].join('\n');
+    const parsedMac = proxyMod.parseMacScutilProxyOutput(sampleScutil, 'https:');
+    assert.equal(parsedMac.enabled, true);
+    assert.equal(parsedMac.httpProxy, `http://127.0.0.1:${proxyPort}`);
+    assert.ok(parsedMac.noProxy.includes('bypass.invalid'));
+
+    // 1B. 插件配置关闭时，通过环境变量代理或 macOS 系统代理走 CONNECT 隧道
+    const disabledCfgPath = path.join(tmpDir, 'modules-disabled.json');
+    fs.writeFileSync(disabledCfgPath, JSON.stringify({
+      modules: { proxy: { enabled: false, proxyUrl: 'http://127.0.0.1:7897', bypassList: '' } }
+    }));
+    const envTunnelRes = await proxyMod.requestWithProxyTunnel(`http://example.invalid:${targetPort}/env-ok`, {
+      proxyConfigOptions: { configPath: disabledCfgPath },
+      allowSystemProxyFallback: true,
+      env: { HTTP_PROXY: `http://127.0.0.1:${proxyPort}`, NO_PROXY: '' }
+    });
+    assert.equal(envTunnelRes.ok, true);
+    assert.equal(envTunnelRes.diagnostics.proxySource, 'env_proxy');
+
+    const macTunnelRes = await proxyMod.requestWithProxyTunnel(`http://example.invalid:${targetPort}/mac-ok`, {
+      proxyConfigOptions: { configPath: disabledCfgPath },
+      allowSystemProxyFallback: true,
+      env: {},
+      platform: 'darwin',
+      _execFileSync: () => sampleScutil
+    });
+    assert.equal(macTunnelRes.ok, true);
+    assert.equal(macTunnelRes.diagnostics.proxySource, 'macos_system_proxy');
+    assert.equal(connectHits, 2);
+
+    // ExceptionsList 命中时不走代理并记录 system_bypass
+    await assert.rejects(
+      () => proxyMod.requestWithProxyTunnel(`http://bypass.invalid:${targetPort}/skip`, {
+        proxyConfigOptions: { configPath: disabledCfgPath },
+        allowSystemProxyFallback: true,
+        env: {},
+        platform: 'darwin',
+        timeoutMs: 800,
+        _execFileSync: () => sampleScutil
+      }),
+      (err) => err && err.diagnostics?.proxySource === 'system_bypass' && err.diagnostics?.bypassMatched === true
+    );
+
+    // 插件显式启用配置优先级必须高于系统代理/环境变量
+    const enabledCfgPath = path.join(tmpDir, 'modules-enabled.json');
+    fs.writeFileSync(enabledCfgPath, JSON.stringify({
+      modules: { proxy: { enabled: true, proxyUrl: `http://127.0.0.1:${proxyPort}`, bypassList: '' } }
+    }));
+    const pluginPriorityRes = await proxyMod.requestWithProxyTunnel(`http://example.invalid:${targetPort}/plugin-first`, {
+      proxyConfigOptions: { configPath: enabledCfgPath },
+      allowSystemProxyFallback: true,
+      env: { HTTP_PROXY: 'http://127.0.0.1:1' },
+      platform: 'darwin',
+      _execFileSync: () => sampleScutil
+    });
+    assert.equal(pluginPriorityRes.diagnostics.proxySource, 'plugin_config');
+
+    // 2. 免改盘同 PID 下 manualRestartRequired 切号核验直接通过，不再 120s 后误回滚
+    const credStore = makeMockCredStore();
+    let hostEmail = 'a@example.com';
+    const mgr = accountsMod.createAccountsManager({
+      stateDir: path.join(tmpDir, 'state-manual'),
+      credentialStore: credStore,
+      getHostUserStatus: async () => ({ email: hostEmail }),
+      restartLanguageServers: async () => ({ ok: true })
+    });
+    mgr.addAccountWithCredential({ email: 'b@example.com', accessToken: 'tB', refreshToken: 'rB', expiresAt: new Date(Date.now() + 3600000).toISOString() });
+    await mgr.detectCurrentActiveAccount();
+    const manualPending = await mgr.switchActiveAccount('b@example.com', {
+      skipTokenRefresh: true,
+      requiresClientRestart: true,
+      allowManualRestartPending: true
+    });
+    assert.equal(manualPending.ok, true);
+    assert.equal(manualPending.restartPending, true);
+    assert.equal(manualPending.manualRestartRequired, true);
+    hostEmail = 'b@example.com';
+    const afterManualRestart = await mgr.detectCurrentActiveAccount();
+    assert.equal(afterManualRestart.email, 'b@example.com');
+    const manualOv = mgr.getOverviewState();
+    assert.equal(manualOv.autoSwitchStatus.lastResult.verifiedEffective, true);
+    assert.equal(manualOv.autoSwitchStatus.lastResult.restartPending, false);
+    assert.equal(credStore.getRestoreCount(), 0);
+
+    // 3. 网络超时无 HTTP 状态码时保持 httpStatus: null，绝不洗成 0；同时历史仅存 tierId: g1-pro-tier 时自动格式化 tierName
+    const timeoutStateDir = path.join(tmpDir, 'state-timeout');
+    const timeoutErrFetch = async () => {
+      const err = new Error('请求超时 (cloudcode-pa.googleapis.com, 15000ms)');
+      err.code = 'ETIMEDOUT';
+      throw err;
+    };
+    const timeoutMgr = accountsMod.createAccountsManager({
+      stateDir: timeoutStateDir,
+      directBackupAccountQuotaQueryEnabled: true,
+      credentialStore: credStore,
+      fetch: timeoutErrFetch
+    });
+    timeoutMgr.addAccountWithCredential({
+      email: 't@example.com',
+      accessToken: 'tok-valid',
+      refreshToken: 'ref-valid',
+      expiresAt: new Date(Date.now() + 3600000).toISOString()
+    });
+    const timeoutStorePath = path.join(timeoutStateDir, 'accounts_v1.json');
+    const persistedStore = JSON.parse(fs.readFileSync(timeoutStorePath, 'utf8'));
+    persistedStore.accounts['t@example.com'].tierId = 'g1-pro-tier';
+    delete persistedStore.accounts['t@example.com'].tierName;
+    fs.writeFileSync(timeoutStorePath, JSON.stringify(persistedStore, null, 2));
+
+    const timeoutRes = await timeoutMgr.refreshAccountQuota('t@example.com');
+    assert.equal(timeoutRes.ok, false);
+    assert.equal(timeoutRes.httpStatus, null);
+    assert.equal(timeoutRes.diagnostics.httpStatus, null);
+    const timeoutAcct = timeoutMgr.getOverviewState().accounts.find(a => a.email === 't@example.com');
+    assert.equal(timeoutAcct.lastQuotaErrorMeta.httpStatus, null);
+    assert.equal(timeoutAcct.tierId, 'g1-pro-tier');
+    assert.equal(timeoutAcct.tierName, 'Google AI Pro');
+
+    // 4. fetchAccountQuotaViaCloudCode 将 g1-pro-tier 格式化为 Google AI Pro 并保留原始 tierId
+    const quotaData = await accountsMod.fetchAccountQuotaViaCloudCode('tok-ok', {
+      email: 'pro@example.com',
+      fetch: async (url) => {
+        if (String(url).includes('loadCodeAssist')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ currentTier: { id: 'g1-pro-tier' }, cloudaicompanionProject: 'proj-1' })
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            models: {
+              'gemini-4-hydrogen': { displayName: 'Gemini 4', model: 'gemini-4-hydrogen', quotaInfo: { remainingFraction: 0.69 } }
+            }
+          })
+        };
+      }
+    });
+    assert.equal(quotaData.tierId, 'g1-pro-tier');
+    assert.equal(quotaData.tierName, 'Google AI Pro');
+
+    // 5 & 6. 渲染层校验：候选数量文案、HTTP 0 隐藏、g1-pro-tier 兜底格式化、免改盘提示、单账号刷新失败不重复刷屏、Prism 伴侣屏蔽重叠控件
+    const elements = new Map();
+    const makeNode = (id) => {
+      const attrs = new Map();
+      const evs = new Map();
+      const clsSet = new Set();
+      const n = {
+        id: id || '',
+        style: { setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; }, display: '' },
+        children: [],
+        options: [],
+        selectedOptions: [],
+        hidden: false,
+        disabled: false,
+        textContent: '',
+        value: '',
+        title: '',
+        className: '',
+        classList: {
+          add(c) { clsSet.add(c); n.className = Array.from(clsSet).join(' '); },
+          remove(c) { clsSet.delete(c); n.className = Array.from(clsSet).join(' '); },
+          contains(c) { return clsSet.has(c); }
+        },
+        addEventListener(k, fn) { if (!evs.has(k)) evs.set(k, []); evs.get(k).push(fn); },
+        dispatchEvent(ev) { for (const fn of (evs.get(ev?.type) || [])) fn(ev); },
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        getAttribute(k) { return attrs.get(k) ?? null; },
+        removeAttribute(k) { attrs.delete(k); },
+        appendChild(c) { if (c) { n.children.push(c); if (n.options) n.options.push(c); } },
+        replaceChildren(...items) { n.children = items.filter(Boolean); if (n.options) n.options = items.filter(Boolean); },
+        remove() {},
+        contains() { return false; },
+        matches() { return false; },
+        closest() { return null; },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        getBoundingClientRect() { return { left: 100, top: 100, width: 140, height: 24, right: 240, bottom: 124 }; }
+      };
+      if (id) elements.set(id, n);
+      return n;
+    };
+    for (const sid of [
+      'composer-status-bar', 'token-account-select', 'select-custom-acq', 'select-custom-region-preset',
+      'select-custom-currency', 'select-custom-cycle', 'sel-auto-switch-target', 'sel-auto-switch-mode'
+    ]) makeNode(sid);
+
+    const host = makeNode('ag-host');
+    host.attachShadow = () => ({
+      set innerHTML(_v) {},
+      getElementById(id) { return elements.get(id) || makeNode(id); },
+      querySelectorAll() { return []; }
+    });
+    let firstCreate = true;
+    const failedRefreshMsg = 'CloudCode 配额请求网络失败 (cloudcode-pa.googleapis.com): 请求超时 (cloudcode-pa.googleapis.com, 15000ms)';
+    const liveOverviewStub = {
+      ok: true,
+      activeAccountEmail: 'a@example.com',
+      accounts: [
+        {
+          email: 'a@example.com',
+          maskedEmail: 'a***@example.com',
+          isActive: true,
+          hasRefreshToken: false,
+          tierName: 'Google AI Pro',
+          quotaSnapshot: {
+            pools: [
+              { poolKey: 'shared_gemini_main', title: 'Gemini', buckets: [{ windowKey: '5h', windowShort: '5h', remainingFraction: 0.69 }] }
+            ]
+          }
+        },
+        {
+          email: 'b@example.com',
+          maskedEmail: 'b***@example.com',
+          isActive: false,
+          hasRefreshToken: true,
+          tierId: 'g1-pro-tier',
+          lastQuotaError: failedRefreshMsg,
+          lastQuotaErrorMeta: { stage: 'quota_fetch', targetHost: 'cloudcode-pa.googleapis.com', httpStatus: 0 },
+          lastQuotaUpdatedAtMs: Date.now(),
+          quotaSnapshot: {
+            pools: [
+              { poolKey: 'shared_gemini_main', title: 'Gemini', buckets: [{ windowKey: '5h', windowShort: '5h', remainingFraction: 1 }] }
+            ]
+          }
+        }
+      ],
+      autoSwitch: {
+        enabled: true,
+        poolKey: 'shared_gemini_main',
+        windowKey: '5h',
+        metricMode: 'remaining_pct',
+        thresholdPct: 10,
+        candidates: ['a@example.com', 'b@example.com']
+      },
+      autoSwitchStatus: { state: 'watching' }
+    };
+    const sandbox = {
+      location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
+      document: {
+        createElement: () => (firstCreate ? (firstCreate = false, host) : makeNode()),
+        getElementById: id => elements.get(id) || null,
+        documentElement: { appendChild() {} },
+        addEventListener() {},
+        removeEventListener() {},
+        hidden: false
+      },
+      window: {
+        __APP_CONFIG__: { csrfToken: 't' },
+        __AGContextMeterHotReloadContext: { prismCompanionMode: true },
+        __AGContextMeterLive: { port: 19999, token: 'tok-live', capabilities: { accountsOverview: true, accountsAction: true } }
+      },
+      matchMedia: () => ({ matches: false }),
+      __AGContextMeterCore: core,
+      AbortController,
+      Date,
+      setTimeout: () => 1,
+      clearTimeout() {},
+      setInterval: () => 1,
+      clearInterval() {},
+      fetch: async (url) => {
+        if (String(url).includes('/accounts-action')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ ok: false, error: failedRefreshMsg, overview: liveOverviewStub })
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ generatorMetadata: [] }) };
+      }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(RENDERER_SOURCE, sandbox);
+    const api = sandbox.__AGContextMeter;
+    api.setAccountsOverviewForTest(liveOverviewStub);
+
+    assert.equal(elements.get('composer-status-bar')?.hidden, true, 'Prism 伴侣模式下应隐藏输入框底部状态栏');
+    assert.equal(api.setNextPromptEnabledForTest(true), false, 'Prism 伴侣模式下应保持下一句预测禁用');
+    assert.equal(api.getNextPromptStateForTest().enabled, false, 'nextPromptEnabled 状态必须为 false');
+
+    const ruleSummaryTxt = elements.get('ctx-autoswitch-rule-summary')?.textContent || '';
+    assert.ok(ruleSummaryTxt.includes('候选 2 个'), `规则摘要应展示候选人数文案，实际: ${ruleSummaryTxt}`);
+    assert.ok(!/·\s*2\s*$/.test(ruleSummaryTxt), `规则摘要末尾不得裸露数字: ${ruleSummaryTxt}`);
+
+    const tabReasonTxt = elements.get('ctx-autoswitch-reason')?.textContent || '';
+    assert.ok(tabReasonTxt.includes('免改盘模式仅监控额度'), `免改盘开启自动切号时应展示手动重启提醒，实际: ${tabReasonTxt}`);
+
+    const cardTexts = (elements.get('ctx-accounts-list')?.children || [])
+      .map(card => (card.children || []).map(c => c.textContent || (c.children || []).map(cc => cc.textContent || '').join(' ')).join(' | '));
+    const bCardTxt = cardTexts.find(t => t.includes('b***@example.com')) || '';
+    assert.ok(bCardTxt.includes('Google AI Pro'), `历史 g1-pro-tier 应兜底格式化为 Google AI Pro，实际: ${bCardTxt}`);
+    assert.ok(!bCardTxt.includes('HTTP 0'), `httpStatus 为 0 时不得展示 HTTP 0，实际: ${bCardTxt}`);
+
+    // 点击第二个账号卡片上的“刷新/重试额度”，验证全局红框简短引导而不重复贴整段超时文本
+    const bCard = (elements.get('ctx-accounts-list')?.children || [])[1];
+    const bRefreshBtn = (bCard?.children?.[0]?.children?.[1]?.children || []).find(btn => (btn.className || '').includes('quota-acct-refresh-btn'));
+    assert.ok(bRefreshBtn, '第二个账号卡片应有刷新按钮');
+    bRefreshBtn.dispatchEvent({ type: 'click' });
+    await new Promise(r => setImmediate(r));
+    await new Promise(r => setImmediate(r));
+    const topFeedback = elements.get('ctx-acct-feedback')?.textContent || '';
+    assert.ok(topFeedback.includes('详见下方账号卡片'), `单账号刷新失败顶部应简短提示避免重复，实际: ${topFeedback}`);
+    assert.ok(!topFeedback.includes('15000ms'), `单账号刷新失败顶部不应重复整段超时明细: ${topFeedback}`);
+
+    // 7. live-host.js 自定义构建更新防护（macOS 下禁止在线覆盖下载）
+    if (process.platform === 'darwin') {
+      const prevTestEnv = process.env.AG_METER_TEST_MODE;
+      const prevAllowUp = process.env.AG_ALLOW_UPSTREAM_SELF_UPDATE;
+      delete process.env.AG_METER_TEST_MODE;
+      delete process.env.AG_ALLOW_UPSTREAM_SELF_UPDATE;
+      const liveSrv = http.createServer(liveHostMod.createLiveRequestHandler({
+        api: { origin: 'https://127.0.0.1:9999', origins: ['https://127.0.0.1:9999'] },
+        secret: 'sec-test',
+        rootDir: __dirname
+      }));
+      try {
+        assert.equal(liveHostMod.isPrismCustomCompanionBuild(__dirname), true);
+        await new Promise(r => liveSrv.listen(0, '127.0.0.1', r));
+        const livePort = liveSrv.address().port;
+        const postRoute = (route) => new Promise((resolve, reject) => {
+          const r = http.request({
+            hostname: '127.0.0.1',
+            port: livePort,
+            path: route,
+            method: 'POST',
+            headers: {
+              'Origin': 'https://127.0.0.1:9999',
+              'X-AG-Context-Token': 'sec-test',
+              'Content-Type': 'application/json'
+            }
+          }, (resp) => {
+            let raw = '';
+            resp.on('data', d => { raw += d; });
+            resp.on('end', () => {
+              try { resolve(JSON.parse(raw || '{}')); } catch (e) { reject(e); }
+            });
+          });
+          r.on('error', reject);
+          r.end('{}');
+        });
+        const checkRes = await postRoute('/check-update');
+        assert.equal(checkRes.ok, true);
+        assert.equal(checkRes.hasUpdate, false);
+        assert.equal(checkRes.isCustomFork, true);
+
+        const applyRes = await postRoute('/apply-update');
+        assert.equal(applyRes.ok, false);
+        assert.equal(applyRes.blockedByCustomBuild, true);
+      } finally {
+        try { liveSrv.close(); } catch { }
+        if (prevTestEnv !== undefined) process.env.AG_METER_TEST_MODE = prevTestEnv;
+        if (prevAllowUp !== undefined) process.env.AG_ALLOW_UPSTREAM_SELF_UPDATE = prevAllowUp;
+      }
+    }
+  } finally {
+    try { targetSrv.close(); } catch { }
+    try { proxySrv.close(); } catch { }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

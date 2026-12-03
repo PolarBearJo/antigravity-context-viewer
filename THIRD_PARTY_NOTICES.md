@@ -2,6 +2,9 @@
 
 ## 1. Antigravity-Chinese-Localization（Antigravity 客户端界面汉化）
 
+> [!NOTE]
+> 在 macOS + **Obsidian Prism** 伴侣模式下（`prismCompanionMode`），客户端优先启用轻量独立的 macOS 系统通知中心汉化运行时 [`macos-notification-i18n.js`](macos-notification-i18n.js)（无 DOM 扫描、无 `MutationObserver`），整页界面汉化由 Obsidian Prism（GPL-3.0，用户在安装时从官方仓库单独获取）承担；仓库本体保持 MIT 协议与无第三方 GPL-3.0 源码隔离，并完整保留上游 `i18n/` 词典与以下 MIT 版权致谢声明以维持完整溯源。
+
 Antigravity 界面汉化基于 Antigravity-Chinese-Localization，感谢 aabbWei 与 antigravity-cn-community 贡献者。
 
 - **上游仓库**：<https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization>

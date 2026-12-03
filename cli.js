@@ -910,6 +910,7 @@ async function queryLiveWindow(options = {}) {
           badgeText: root?.getElementById('amount')?.textContent || null,
           route: s?.route || null,
           latest: s?.latest || null,
+          notificationI18nActive: Boolean(window.__AGY_NOTIFICATION_I18N_HOOKED__),
           runtimeI18nActive: Boolean(window.__AGY_I18N_INITIALIZED__),
           runtimeI18nMode: window.__AGY_RUNTIME_I18N_META__?.mode || null,
           runtimeI18nBuildHash: window.__AGY_RUNTIME_I18N_META__?.buildHash || null,
@@ -1814,6 +1815,13 @@ async function runWatchDaemon(options = {}) {
           }
         } catch {}
 
+        const needsNotifI18n = Boolean(
+          process.platform === 'darwin' &&
+          fs.existsSync(path.join(rootDir, 'macos-notification-i18n.js')) &&
+          modCfgSnapshot?.modules?.notificationI18n?.enabled !== false &&
+          live.active &&
+          live.notificationI18nActive === false
+        );
         const needsBridge = Boolean(
           (!live.hasIpcBridge || live.ipcBackendVersion !== expectedVersion) &&
           (!coveredByLiveSession || !live.liveBridgeAttached || live.liveBridgeAttached.version !== expectedVersion)
@@ -1822,6 +1830,7 @@ async function runWatchDaemon(options = {}) {
           !live.active ||
           live.version !== expectedVersion ||
           (live.effectiveBackendVersion && live.effectiveBackendVersion !== expectedVersion) ||
+          needsNotifI18n ||
           needsBridge
         );
 
@@ -1845,7 +1854,12 @@ async function runWatchDaemon(options = {}) {
         }
       }
 
-      const canRunRuntimeI18n = typeof options._injectRuntimeI18n === 'function' || !options._discoverWindow || Boolean(options.port);
+      const inIsolatedRuntimeI18nTest = typeof options._discoverWindow === 'function' || isIsolatedTestPath(stateDir);
+      const usePrismNotifOnly = process.platform === 'darwin'
+        && typeof options._injectRuntimeI18n !== 'function'
+        && !inIsolatedRuntimeI18nTest
+        && fs.existsSync(path.join(rootDir, 'macos-notification-i18n.js'));
+      const canRunRuntimeI18n = !usePrismNotifOnly && (typeof options._injectRuntimeI18n === 'function' || !options._discoverWindow || Boolean(options.port));
       if (canRunRuntimeI18n) {
         const i18nCfg = resolveRuntimeChineseConfig({
           stateDir,
@@ -2298,7 +2312,12 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
     await shutdownLiveHostGracefully(bridgePrep.previousLiveInfo);
   }
   let runtimeI18nReport = null;
-  const canRunRuntimeI18n = typeof options._injectRuntimeI18n === 'function' || !options._hotInject;
+  const inIsolatedRuntimeI18nTest = typeof options._hotInject === 'function' || isIsolatedTestPath(options.stateDir);
+  const usePrismNotifOnly = process.platform === 'darwin'
+    && typeof options._injectRuntimeI18n !== 'function'
+    && !inIsolatedRuntimeI18nTest
+    && fs.existsSync(path.join(bundleRoot, 'macos-notification-i18n.js'));
+  const canRunRuntimeI18n = !usePrismNotifOnly && (typeof options._injectRuntimeI18n === 'function' || !options._hotInject);
   if (canRunRuntimeI18n) {
     const i18nCfg = resolveRuntimeChineseConfig({
       stateDir: options.stateDir,

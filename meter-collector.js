@@ -13614,11 +13614,14 @@ function requestGithubUrl(rawUrl, options = {}) {
         }
         if (tunnelSocket) {
           const tls = require('tls');
+          const net = require('net');
           // Node https.request 在 agent:false 时会忽略 reqOpts.createConnection，必须绑定带 createConnection 的专属 Agent
           const tunnelAgent = new https.Agent({ keepAlive: false, proxyEnv: {} });
           tunnelAgent.createConnection = () => {
             tunnelConsumed = true;
-            const tlsOpts = { socket: tunnelSocket, servername: parsedUrl.hostname };
+            const rawSniHost = String(parsedUrl.hostname || '').replace(/^\[|\]$/g, '');
+            const tlsOpts = { socket: tunnelSocket };
+            if (rawSniHost && !net.isIP(rawSniHost)) tlsOpts.servername = rawSniHost;
             if (options.ca) tlsOpts.ca = options.ca;
             if (typeof options.rejectUnauthorized === 'boolean') {
               tlsOpts.rejectUnauthorized = options.rejectUnauthorized;
@@ -14288,6 +14291,8 @@ const LIVE_RUNTIME_FILES = [
   'restore.js',
   'live-host.js',
   'live-i18n.js',
+  'macos-notification-i18n.js',
+  'global-rules.js',
   'host-recovery.js',
   'host-guard.js',
   'local-api.js',

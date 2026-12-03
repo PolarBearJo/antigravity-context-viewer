@@ -7,6 +7,11 @@
     && Boolean(globalThis.__AGContextMeterHostTransport && typeof globalThis.__AGContextMeterHostTransport.invoke === 'function');
   if (!__hasCustomHostTransport && ((location.protocol !== 'https:' && location.protocol !== 'http:') || (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost'))) return;
 
+  function isPrismCompanionRuntime() {
+    if (typeof globalThis !== 'undefined' && globalThis.__AG_PRISM_COMPANION_DISABLE__ === true) return false;
+    return typeof window !== 'undefined' && Boolean(window.__AGContextMeterHotReloadContext?.prismCompanionMode);
+  }
+
   const HOT_RELOAD_SCROLL_IDS = ['panel', 'panel-tokens', 'panel-quota', 'ctx-model-list', 'view-quota', 'quota-view-body'];
 
   // 在替换或重载旧实例之前捕获当前打开面板、滚动位置与未保存设置草稿（同时兼容无 captureHotReloadState 的旧版本）
@@ -12023,7 +12028,7 @@
       const marketplaceActive = typeof opts.marketplaceActive === 'boolean'
         ? opts.marketplaceActive
         : isHostMarketplaceActive();
-      if (marketplaceActive || (!showComposerQuotaSummary && !radialBottombarEnabled)) {
+      if (isPrismCompanionRuntime() || marketplaceActive || (!showComposerQuotaSummary && !radialBottombarEnabled)) {
         csbBar.hidden = true;
         removeAllPaneCloneStatusBars();
         return [];
@@ -17176,7 +17181,7 @@
   }
   function setNextPromptEnabledState(enabled, { persist = true } = {}) {
     const prev = nextPromptEnabled;
-    const next = Boolean(enabled);
+    const next = isPrismCompanionRuntime() ? false : Boolean(enabled);
     const chk = el('chk-next-prompt-enabled');
     if (!persist) {
       nextPromptEnabled = next;
@@ -31264,8 +31269,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
   const recDirty = { prompt: false, title: false, lang: false, ctx: false, rehydrate: false };
 
+  function isEnhanceGlobalRulesMode() {
+    return currentEnhanceStatus?.mode === 'global_rules' || currentEnhanceStatus?.summary?.mode === 'global_rules';
+  }
+  function getAllowedEnhanceTiers() {
+    return isEnhanceGlobalRulesMode() ? [0, 1, 2] : [0, 1, 2, 3, 4];
+  }
+  function getEnhanceTierShortLabel(tierNum) {
+    const allowed = getAllowedEnhanceTiers();
+    if (!allowed.includes(Number(tierNum))) return t('enhance.status.patchedActive');
+    const prefix = isEnhanceGlobalRulesMode() ? 'enhance.globalRules.tier.' : 'enhance.tier.';
+    return t(`${prefix}${Number(tierNum)}.short`);
+  }
+
   function recommendedPromptOn() {
     const s = currentEnhanceStatus?.summary || currentEnhanceStatus;
+    if (isEnhanceGlobalRulesMode()) return Number(s?.promptTier) >= 2;
     return Number(s?.promptTier) === 4;
   }
   function recommendedTitleOn() {
@@ -31332,21 +31351,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function renderEnhancePromptMatrix(tier = selectedEnhanceTier) {
-    const idx = [0, 1, 2, 3, 4].includes(Number(tier)) ? Number(tier) : 0;
+    const isGlobalRules = isEnhanceGlobalRulesMode();
+    const allowed = getAllowedEnhanceTiers();
+    const rawTier = Number(tier);
+    const idx = allowed.includes(rawTier) ? rawTier : (isGlobalRules && rawTier > 2 ? 2 : 0);
     const allTierBtns = enhanceTierGrid?.querySelectorAll?.('[data-enhance-tier]') || enhanceTierBtns.filter(Boolean);
     allTierBtns.forEach?.((btn) => {
       const bIdx = Number(btn.getAttribute?.('data-enhance-tier'));
+      const hiddenBtn = isGlobalRules && !allowed.includes(bIdx);
+      btn.hidden = hiddenBtn;
+      if (btn.style) btn.style.display = hiddenBtn ? 'none' : '';
       const active = bIdx === idx;
       if (active) addClass(btn, 'active');
       else removeClass(btn, 'active');
       btn.setAttribute?.('aria-pressed', String(active));
+      if (!hiddenBtn && btn.textContent !== undefined) {
+        const lbl = getEnhanceTierShortLabel(bIdx);
+        if (lbl) btn.textContent = lbl;
+      }
     });
-    if (enhanceTierSummary) enhanceTierSummary.textContent = t(`enhance.tier.${idx}.desc`);
-    if (enhanceTierCurrentDesc) enhanceTierCurrentDesc.textContent = t(`enhance.tier.${idx}.desc`);
-    if (enhanceTierKeeps) enhanceTierKeeps.textContent = t(`enhance.tier.${idx}.keeps`);
-    if (enhanceTierClears) enhanceTierClears.textContent = t(`enhance.tier.${idx}.clears`);
-    if (enhanceTierReplaces) enhanceTierReplaces.textContent = t(`enhance.tier.${idx}.replaces`);
-    if (enhanceTierMeaning) enhanceTierMeaning.textContent = t(`enhance.tier.${idx}.meaning`);
+    const prefix = isGlobalRules ? 'enhance.globalRules.tier.' : 'enhance.tier.';
+    if (enhanceTierSummary) enhanceTierSummary.textContent = t(`${prefix}${idx}.desc`);
+    if (enhanceTierCurrentDesc) enhanceTierCurrentDesc.textContent = t(`${prefix}${idx}.desc`);
+    if (enhanceTierKeeps) enhanceTierKeeps.textContent = t(`${prefix}${idx}.keeps`);
+    if (enhanceTierClears) enhanceTierClears.textContent = t(`${prefix}${idx}.clears`);
+    if (enhanceTierReplaces) enhanceTierReplaces.textContent = t(`${prefix}${idx}.replaces`);
+    if (enhanceTierMeaning) enhanceTierMeaning.textContent = t(`${prefix}${idx}.meaning`);
   }
 
   function syncEnhanceInteractiveDisabledState() {
@@ -31391,6 +31421,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const data = currentEnhanceStatus;
     const s = data?.summary || data;
+    const isGlobalRules = isEnhanceGlobalRulesMode();
     const isUnsupported = Boolean(data && data.supported === false);
     const tierNum = s?.promptTier ?? s?.detectedTier;
     const hasTitle = Boolean(s?.chineseTitleEnabled);
@@ -31406,7 +31437,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       data.supported &&
       !isUnsupported &&
       ((enhanceTierDirty && Number(selectedEnhanceTier) !== Number(tierNum)) ||
-        (enhanceTitleDirty && Boolean(enhanceChineseTitleCheck ? enhanceChineseTitleCheck.checked : enhanceTitleDraft) !== hasTitle))
+        (!isGlobalRules && enhanceTitleDirty && Boolean(enhanceChineseTitleCheck ? enhanceChineseTitleCheck.checked : enhanceTitleDraft) !== hasTitle))
     );
 
     if (enhanceGlobalBadge) {
@@ -31444,8 +31475,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         enhancePromptBadge.textContent = t('enhance.status.unsupportedPlatform');
         enhancePromptBadge.className = 'key-pill pill-warn';
       } else {
-        const baseText = [0, 1, 2, 3, 4].includes(Number(tierNum))
-          ? t(`enhance.tier.${tierNum}.short`)
+        const allowedTiers = getAllowedEnhanceTiers();
+        const baseText = allowedTiers.includes(Number(tierNum))
+          ? getEnhanceTierShortLabel(tierNum)
           : t('enhance.status.patchedActive');
         enhancePromptBadge.textContent = hasUnsavedDraft ? `${baseText}${t('enhance.status.draftUnsaved')}` : baseText;
         enhancePromptBadge.className = hasUnsavedDraft
@@ -31459,8 +31491,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       } else if (isUnsupported) {
         enhanceStatPrompt.textContent = t('enhance.status.unsupportedPlatform');
       } else {
-        enhanceStatPrompt.textContent = [0, 1, 2, 3, 4].includes(Number(tierNum))
-          ? t(`enhance.tier.${tierNum}.short`)
+        enhanceStatPrompt.textContent = getAllowedEnhanceTiers().includes(Number(tierNum))
+          ? getEnhanceTierShortLabel(tierNum)
           : t('enhance.status.patchedActive');
       }
     }
@@ -31734,27 +31766,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveErr());
         await refreshEnhanceStatus(false);
       } else {
-        const actualTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier))
+        const isGlobalNow = isEnhanceGlobalRulesMode() || res?.mode === 'global_rules' || res?.status?.mode === 'global_rules';
+        const allowedNow = isGlobalNow ? [0, 1, 2] : [0, 1, 2, 3, 4];
+        const actualTier = allowedNow.includes(Number(res.appliedPromptTier))
           ? Number(res.appliedPromptTier)
-          : ([0, 1, 2, 3, 4].includes(Number(res.status?.summary?.promptTier)) ? Number(res.status.summary.promptTier) : submittedTier);
+          : (allowedNow.includes(Number(res.status?.summary?.promptTier)) ? Number(res.status.summary.promptTier) : submittedTier);
         const actualTitle = res.appliedChineseTitleEnabled !== undefined
           ? Boolean(res.appliedChineseTitleEnabled)
           : (res.status?.summary?.chineseTitleEnabled !== undefined ? Boolean(res.status.summary.chineseTitleEnabled) : submittedTitle);
         const changedAny = res.changed !== false;
-        const needLsRestart = res.needsRestart !== undefined ? Boolean(res.needsRestart) : changedAny;
+        const needLsRestart = isGlobalNow ? false : (res.needsRestart !== undefined ? Boolean(res.needsRestart) : changedAny);
         hasPendingLsReload = needLsRestart;
         enhanceTierDirty = false;
         enhanceTitleDirty = false;
 
-        const resolveSuccess = (!changedAny && !needLsRestart)
-          ? () => t('enhance.result.alreadyApplied', {
-            tier: t(`enhance.tier.${actualTier}.short`),
-            title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+        const resolveSuccess = isGlobalNow
+          ? () => t((!changedAny) ? 'enhance.globalRules.alreadyApplied' : 'enhance.globalRules.applied', {
+            tier: t(`enhance.globalRules.tier.${actualTier}.short`)
           })
-          : () => t('enhance.result.appliedNeedRestartLs', {
-            tier: t(`enhance.tier.${actualTier}.short`),
-            title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
-          });
+          : ((!changedAny && !needLsRestart)
+            ? () => t('enhance.result.alreadyApplied', {
+              tier: t(`enhance.tier.${actualTier}.short`),
+              title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+            })
+            : () => t('enhance.result.appliedNeedRestartLs', {
+              tier: t(`enhance.tier.${actualTier}.short`),
+              title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+            }));
         showEnhancePromptResult(true, resolveSuccess);
         showEnhanceResultBox(true, resolveSuccess, { needsLsRestart: needLsRestart, needsHostRestart: false });
         if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveSuccess());
@@ -31773,7 +31811,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } finally {
       isEnhanceBusy = false;
       if (btnApplyEnhancePrompt) {
-        btnApplyEnhancePrompt.textContent = t('enhance.btn.applyPrompt');
+        btnApplyEnhancePrompt.textContent = isEnhanceGlobalRulesMode() ? t('enhance.globalRules.btnApply') : t('enhance.btn.applyPrompt');
       }
       syncEnhanceInteractiveDisabledState();
     }
@@ -31839,9 +31877,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (wantPrompt || wantTitle) {
           const resolveItemLabel = () => [wantPrompt ? t('enhance.preset.itemPrompt') : '', wantTitle ? t('enhance.preset.itemTitle') : ''].filter(Boolean).join(t('list.sep'));
           try {
+            const isGlobalNow = isEnhanceGlobalRulesMode();
             const payload = {};
-            if (wantPrompt) payload.promptTier = wantPrompt.enable ? 4 : 0;
-            if (wantTitle) payload.chineseTitle = Boolean(wantTitle.enable);
+            if (wantPrompt) payload.promptTier = wantPrompt.enable ? (isGlobalNow ? 2 : 4) : 0;
+            if (!isGlobalNow && wantTitle) payload.chineseTitle = Boolean(wantTitle.enable);
             const eRes = await invokeEnhanceApi('apply', payload);
             if (!eRes || !eRes.ok) {
               const errPayload = eRes;
@@ -31861,7 +31900,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
         }
 
-        if (wantLang) {
+        if (wantLang && !isPrismCompanionRuntime()) {
           try {
             const lRes = await invokeModulesApi('toggle', 'chinese', Boolean(wantLang.enable), {
               language: wantLang.enable ? 'zh-CN' : 'en',
@@ -37416,22 +37455,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
 
         const enhSummary = currentEnhanceStatus?.summary || currentEnhanceStatus;
+        const isEnhGlobalRules = isEnhanceGlobalRulesMode();
+        const enhAllowedTiers = isEnhGlobalRules ? [0, 1, 2] : [0, 1, 2, 3, 4];
         const enhUnsupported = Boolean(currentEnhanceStatus && currentEnhanceStatus.supported === false);
         const enhSyncState = enhSummary?.syncState || null;
         const rawDiskTier = Number(enhSummary?.promptTier ?? enhSummary?.detectedTier ?? 0);
-        const actualDiskTier = [0, 1, 2, 3, 4].includes(rawDiskTier) ? rawDiskTier : 0;
+        const actualDiskTier = enhAllowedTiers.includes(rawDiskTier) ? rawDiskTier : (isEnhGlobalRules && rawDiskTier > 2 ? 2 : 0);
         const actualDiskTitle = Boolean(enhSummary?.chineseTitleEnabled);
-        const enhTierNum = [0, 1, 2, 3, 4].includes(Number(selectedEnhanceTier)) ? Number(selectedEnhanceTier) : actualDiskTier;
-        const enhClientUpdated = Boolean(!enhUnsupported && (enhSyncState === 'client_updated_mismatch' || enhSummary?.clientUpdatedSinceSave));
-        const enhDiskMismatch = Boolean(!enhUnsupported && (enhSyncState === 'saved_disk_mismatch' || enhSyncState === 'partial_mismatch'));
-        const enhPendingLs = Boolean(!enhUnsupported && (enhSyncState === 'pending_ls_restart' || hasPendingLsReload));
+        const rawSelTier = Number(selectedEnhanceTier);
+        const enhTierNum = enhAllowedTiers.includes(rawSelTier) ? rawSelTier : (isEnhGlobalRules && rawSelTier > 2 ? 2 : actualDiskTier);
+        const enhClientUpdated = Boolean(!isEnhGlobalRules && !enhUnsupported && (enhSyncState === 'client_updated_mismatch' || enhSummary?.clientUpdatedSinceSave));
+        const enhDiskMismatch = Boolean(!isEnhGlobalRules && !enhUnsupported && (enhSyncState === 'saved_disk_mismatch' || enhSyncState === 'partial_mismatch'));
+        const enhPendingLs = Boolean(!isEnhGlobalRules && !enhUnsupported && (enhSyncState === 'pending_ls_restart' || hasPendingLsReload));
         const hasEnhUnsavedDraft = Boolean(
           currentEnhanceStatus
           && !enhUnsupported
           && ((enhanceTierDirty && Number(enhTierNum) !== actualDiskTier)
-            || (enhanceTitleDirty && Boolean(enhanceTitleDraft) !== actualDiskTitle))
+            || (!isEnhGlobalRules && enhanceTitleDirty && Boolean(enhanceTitleDraft) !== actualDiskTitle))
         );
-        const diskTierShort = [0, 1, 2, 3, 4].includes(actualDiskTier) ? t(`enhance.tier.${actualDiskTier}.short`) : t('enhance.status.stock');
+        const diskTierShort = enhAllowedTiers.includes(actualDiskTier)
+          ? t(`${isEnhGlobalRules ? 'enhance.globalRules.tier.' : 'enhance.tier.'}${actualDiskTier}.short`)
+          : t('enhance.status.stock');
         const enhBadgeText = !currentEnhanceStatus
           ? t('enhance.status.unread')
           : (enhUnsupported
@@ -37644,6 +37688,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             autoGuardDisableRemove: agUnread || (!ag?.hookRegistered && !ag?.scriptInstalled),
             enhanceBadgeText: enhBadgeText,
             enhanceBadgeClass: enhBadgeClass,
+            enhanceMode: isEnhGlobalRules ? 'global_rules' : 'binary_patch',
+            enhanceDescText: isEnhGlobalRules ? t('ns.enhance.globalRulesDesc') : t('ns.enhance.desc'),
+            enhanceHideTitleRow: isEnhGlobalRules,
+            enhanceTierLabels: isEnhGlobalRules ? {
+              '0': t('enhance.globalRules.tier.0.short'),
+              '1': t('enhance.globalRules.tier.1.short'),
+              '2': t('enhance.globalRules.tier.2.short')
+            } : null,
+            enhanceApplyText: isEnhGlobalRules ? t('enhance.globalRules.btnApply') : t('enhance.btn.applyPrompt'),
+            enhanceRestoreText: isEnhGlobalRules ? t('enhance.globalRules.btnDisable') : t('enhance.restoreAll.btn'),
             proxyBadgeText: proxyBadge?.textContent || (currentProxyEnabled ? t('mod.proxy.badgeOk') : t('mod.proxy.badgeOff')),
             proxyDynamicBadgeText: (() => {
               const txt = String(proxyBadge?.textContent || '').trim();
@@ -38154,7 +38208,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             btnApplyEnhancePrompt.click();
             showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
           } else {
-            showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
+            const isGlobalNow = isEnhanceGlobalRulesMode();
+            showNativeSettingsToast(t(isGlobalNow ? 'enhance.globalRules.btnApplyBusy' : 'enhance.btn.applyPromptBusy'));
             const subTier = Number(selectedEnhanceTier);
             const subTitle = Boolean(enhanceTitleDraft);
             void (async () => {
@@ -38164,19 +38219,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                   showNativeSettingsToast(t('enhance.result.fail', { err: resolveSettingsErrorText(res, 'msg.unknownErr') }));
                   await refreshEnhanceStatus(false);
                 } else {
-                  const actTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier)) ? Number(res.appliedPromptTier) : subTier;
+                  const isGlobalRes = isGlobalNow || res?.mode === 'global_rules' || res?.status?.mode === 'global_rules';
+                  const allowedRes = isGlobalRes ? [0, 1, 2] : [0, 1, 2, 3, 4];
+                  const actTier = allowedRes.includes(Number(res.appliedPromptTier)) ? Number(res.appliedPromptTier) : subTier;
                   const actTitle = res.appliedChineseTitleEnabled !== undefined ? Boolean(res.appliedChineseTitleEnabled) : subTitle;
                   const chg = res.changed !== false;
-                  const needLs = res.needsRestart !== undefined ? Boolean(res.needsRestart) : chg;
+                  const needLs = isGlobalRes ? false : (res.needsRestart !== undefined ? Boolean(res.needsRestart) : chg);
                   hasPendingLsReload = needLs;
                   enhanceTierDirty = false;
                   enhanceTitleDirty = false;
                   if (res.status) applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
                   else await refreshEnhanceStatus(true, { forceSyncDrafts: true });
-                  showNativeSettingsToast(t((!chg && !needLs) ? 'enhance.result.alreadyApplied' : 'enhance.result.appliedNeedRestartLs', {
-                    tier: t(`enhance.tier.${actTier}.short`),
-                    title: actTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
-                  }));
+                  if (isGlobalRes) {
+                    showNativeSettingsToast(t(chg ? 'enhance.globalRules.applied' : 'enhance.globalRules.alreadyApplied', {
+                      tier: t(`enhance.globalRules.tier.${actTier}.short`)
+                    }));
+                  } else {
+                    showNativeSettingsToast(t((!chg && !needLs) ? 'enhance.result.alreadyApplied' : 'enhance.result.appliedNeedRestartLs', {
+                      tier: t(`enhance.tier.${actTier}.short`),
+                      title: actTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+                    }));
+                  }
                 }
               } catch (e) {
                 showNativeSettingsToast(t('enhance.result.fail', { err: translateBackendText(e?.message) || t('msg.unknownErr') }));
@@ -38354,7 +38417,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     earlyDisposeHooks.push(() => hostSettingsCtrl?.dispose?.());
     earlyDisposeHooks.push(() => { if (nsEnhanceRestoreArmTimer) { clearTimeout(nsEnhanceRestoreArmTimer); nsEnhanceRestoreArmTimer = null; } });
   }
-  if (typeof createSidebarAccountController === 'function') {
+  if (!isPrismCompanionRuntime() && typeof createSidebarAccountController === 'function') {
     sidebarAccountCtrl = createSidebarAccountController({
       t,
       getState: () => {
@@ -38642,7 +38705,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return null;
   }
   function ensureMenuBarThemeSwitch() {
-    if (state.disposed || typeof AGThemeTriSwitch === 'undefined') return null;
+    if (isPrismCompanionRuntime() || state.disposed || typeof AGThemeTriSwitch === 'undefined') return null;
     if (menuBarThemeSwitch?.host?.isConnected) {
       menuBarThemeSwitch.sync(themeTransitionTargetMode || currentThemeMode, resolveTheme());
       try {
@@ -47754,7 +47817,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         });
       }
       const latestSessionRecForNp = newestPollCall || (Array.isArray(state.sessionCalls) && state.sessionCalls.length ? state.sessionCalls[state.sessionCalls.length - 1] : null);
-      if (nextPromptEnabled && !state.compacting && id === state.route
+      if (!isPrismCompanionRuntime() && nextPromptEnabled && !state.compacting && id === state.route
         && latestSessionRecForNp && latestSessionRecForNp.status === 'final'
         && !state.livePendingRequest && typeof maybeRequestNextPromptPrediction === 'function') {
         void maybeRequestNextPromptPrediction({ routeId: id, source: 'poll-final' });
@@ -47943,7 +48006,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (!hadPreviousScan || force || nextScanFingerprint !== prevScanFingerprint) {
           render();
         }
-        if (nextPromptEnabled && !state.compacting && id === state.route && typeof maybeRequestNextPromptPrediction === 'function') {
+        if (!isPrismCompanionRuntime() && nextPromptEnabled && !state.compacting && id === state.route && typeof maybeRequestNextPromptPrediction === 'function') {
           void maybeRequestNextPromptPrediction({ routeId: id, source: 'scan-done' });
         }
       }
@@ -53132,14 +53195,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           topRow.className = 'quota-subcard-row';
           const left = document.createElement('span');
           left.className = 'quota-acct-email';
+          const formatAccountTierLabel = (rawName, rawId) => {
+            const nameStr = String(rawName || '').trim();
+            const idStr = String(rawId || '').trim();
+            const isRawTierId = (val) => /^(?:g1-[a-z0-9-]+-tier|(?:free|standard|pro|plus|ultra)-tier|teams_tier_[a-z0-9_]+)$/i.test(val);
+            if (nameStr && nameStr !== '未知' && !isRawTierId(nameStr)) return nameStr;
+            for (const cand of [idStr, nameStr]) {
+              if (!cand || cand === '未知') continue;
+              const lower = cand.toLowerCase();
+              if (/ultra.*20x|20x.*ultra/i.test(lower)) return 'Google AI Ultra 20x';
+              if (/ultra.*5x|5x.*ultra/i.test(lower)) return 'Google AI Ultra 5x';
+              if (/ultra/i.test(lower)) return 'Google AI Ultra';
+              if (/^g1-pro-tier$|teams_tier_pro|\bpro\b/i.test(lower)) return 'Google AI Pro';
+              if (/^g1-plus-tier$|teams_tier_plus|\bplus\b/i.test(lower)) return 'Google AI Plus';
+              if (/^(free|standard)-tier$|teams_tier_free/i.test(lower)) return 'Free';
+            }
+            return (nameStr && nameStr !== '未知') ? nameStr : idStr;
+          };
           const resolveAccountTierLabel = (a) => {
             if (!a) return '';
             const curEmail = ANTIGRAVITY_TOKEN_DATA.planStatus?.email;
             if (a.isActive && curEmail && (typeof normalizeEmail === 'function' ? normalizeEmail(a.email) === normalizeEmail(curEmail) : a.email === curEmail)) {
               const curName = ANTIGRAVITY_TOKEN_DATA.planStatus?.tierName;
-              if (curName && curName !== '未知') return curName;
+              if (curName && curName !== '未知') return formatAccountTierLabel(curName, a.tierId);
             }
-            return a.tierName || a.tierId || '';
+            return formatAccountTierLabel(a.tierName, a.tierId);
           };
           const accTierLabel = resolveAccountTierLabel(acc);
           const dispLabelEmail = preferMasked ? (acc.maskedEmail || acc.email) : acc.email;
@@ -53306,7 +53386,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             const detailParts = [];
             if (meta?.stage) detailParts.push(meta.stage);
             if (meta?.targetHost) detailParts.push(meta.targetHost);
-            if (meta?.httpStatus != null) detailParts.push(`HTTP ${meta.httpStatus}`);
+            if (meta?.httpStatus != null && Number(meta.httpStatus) > 0) detailParts.push(`HTTP ${meta.httpStatus}`);
             const translatedErr = typeof translateBackendText === 'function' ? translateBackendText(acc.lastQuotaError) : acc.lastQuotaError;
             const detailStr = detailParts.length ? `[${detailParts.join(' · ')}] ${translatedErr}` : translatedErr;
             errRow.textContent = t('accounts.quotaStageErr', { detail: detailStr });
@@ -53365,6 +53445,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } else if (lr?.toEmail) {
       resolvedNote = t('accounts.lastSwitchedTo', { email: lr.toEmail });
     }
+    if (!resolvedNote && ov.autoSwitch?.enabled && dispState.key === 'watching' && hasLiveHttpBridge() && typeof window?.contextMeterAPI?.accountsAction !== 'function') {
+      resolvedNote = t('accounts.liveModeManualRestartHint');
+    }
 
     if (lastNote) lastNote.textContent = resolvedNote;
     if (tabReasonEl) {
@@ -53382,7 +53465,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (tabRuleEl) {
       const candsLen = Array.isArray(activeRuleCfg?.candidates) ? activeRuleCfg.candidates.length : 0;
-      tabRuleEl.textContent = `${liveRuleSummary.text} · ${candsLen}`;
+      tabRuleEl.textContent = `${liveRuleSummary.text} · ${t('accounts.ruleCandidatesCount', { count: candsLen })}`;
     }
     if (!editingDraft) {
       const cfg = ov.autoSwitch || {};
@@ -53771,11 +53854,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       const isOk = out.ok === true;
       const isPartialOAuthQuotaWarn = isOk && action === 'oauth_login' && out.quotaOk === false && Boolean(out.quotaError);
-      const rawFb = isPartialOAuthQuotaWarn
+      let rawFb = isPartialOAuthQuotaWarn
         ? `${out.account?.email ? `${out.account.email} ` : ''}${translateBackendText(out.quotaError)}`
         : (isOk
           ? (out.message || t('accounts.actionDone'))
           : (out.error || out.message || t('accounts.actionFail')));
+      if (!isOk && action === 'refresh_quota' && extraPayload?.email) {
+        const targetNorm = typeof normalizeEmail === 'function'
+          ? normalizeEmail(extraPayload.email)
+          : String(extraPayload.email).trim().toLowerCase();
+        const accts = Array.isArray(accountsUiState.overview?.accounts) ? accountsUiState.overview.accounts : [];
+        const matchedAcc = accts.find((a) => {
+          const accEmail = typeof normalizeEmail === 'function'
+            ? normalizeEmail(a?.email)
+            : String(a?.email || '').trim().toLowerCase();
+          return Boolean(targetNorm && accEmail === targetNorm);
+        });
+        if (matchedAcc?.lastQuotaError) {
+          rawFb = t('accounts.refreshSingleFailed', { email: matchedAcc.maskedEmail || extraPayload.email });
+        }
+      }
       accountsUiState.feedback = typeof translateBackendText === 'function' ? translateBackendText(rawFb) : rawFb;
       const isPendingRestartSwitch = !isOk && action === 'switch' && (out.pendingRestart === true || out.restartPending === true);
       accountsUiState.feedbackTone = isOk ? (isPartialOAuthQuotaWarn || out.restartPending ? 'info' : 'success') : (isPendingRestartSwitch ? 'info' : 'error');

@@ -657,6 +657,12 @@ function deriveTrustedAutoSwitchQuotaContext({ res = null, raw = null, activeEma
   };
 }
 
+function normalizeOptionalHttpStatus(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 /**
  * 清理账号诊断信息中的一切敏感字段（授权码、Token、Secret、URL 查询参数等），仅保留阶段/主机/状态等排障元数据。
  */
@@ -674,7 +680,7 @@ function redactAccountDiagnosticEntry(entry = {}) {
     proxySource: entry.proxySource || 'direct',
     proxyProtocol: entry.proxyProtocol || 'direct',
     proxyEndpoint: cleanProxy,
-    httpStatus: Number.isFinite(Number(entry.httpStatus)) ? Number(entry.httpStatus) : null,
+    httpStatus: normalizeOptionalHttpStatus(entry.httpStatus),
     errorCode: entry.errorCode ? String(entry.errorCode) : null,
     ok: Boolean(entry.ok),
     message: cleanMsg.slice(0, 300)
@@ -3051,7 +3057,15 @@ function createAccountsManager(options = {}) {
       const fromEmailNorm = normalizeEmail(pending.fromEmail || '');
       const isNewProcess = pending.pid !== process.pid;
       const elapsedSinceStartMs = now - Number(pending.atMs || 0);
-      const verified = isNewProcess && Boolean(targetEmailNorm) && hostEmail === targetEmailNorm;
+      const manualRestartEmailSwitched = Boolean(
+        pending.manualRestartRequired
+        && targetEmailNorm
+        && hostEmail === targetEmailNorm
+        && (!fromEmailNorm || targetEmailNorm !== fromEmailNorm)
+      );
+      const verified = (isNewProcess || manualRestartEmailSwitched)
+        && Boolean(targetEmailNorm)
+        && hostEmail === targetEmailNorm;
       const newProcessWrongAccount = isNewProcess && Boolean(hostEmail) && hostEmail !== targetEmailNorm && elapsedSinceStartMs >= 25000;
       const timedOut = elapsedSinceStartMs >= 120000;
       if (!verified && !newProcessWrongAccount && !timedOut) {
@@ -4714,7 +4728,7 @@ function createAccountsManager(options = {}) {
           flow: 'refresh_quota',
           stage: e.stage || 'quota_fetch',
           targetHost: e.targetHost || 'cloudcode-pa.googleapis.com',
-          httpStatus: Number.isFinite(httpStatusNum) ? httpStatusNum : null,
+          httpStatus: normalizeOptionalHttpStatus(httpStatusNum),
           proxySource: e.proxySource || null,
           proxyEndpoint: e.proxyEndpoint || null,
           errorCode: e.errorCode || e.code || null,

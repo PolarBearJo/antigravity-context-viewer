@@ -16,6 +16,22 @@
     {
       "path": "src/i18n/zh-CN.json",
       "reason": "Source copy of upstream Antigravity-Chinese-Localization dictionary kept verbatim."
+    },
+    {
+      "path": "PROJECT_STATE.md",
+      "reason": "Local handoff state file ignored by git."
+    },
+    {
+      "path": "global-rules.js",
+      "reason": "macOS global rules engine containing prompt rule templates."
+    },
+    {
+      "path": "macos-setup/rules/anti-hallucination-guardrails.md",
+      "reason": "Bundled optional agent guardrail rule template."
+    },
+    {
+      "path": "macos-setup/CUSTOMIZATIONS.md",
+      "reason": "Internal customization record documenting macOS companion behavior."
     }
   ],
   "patternAllowlist": [

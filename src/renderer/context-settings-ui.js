@@ -2522,7 +2522,7 @@ svg[hidden] {
           <span id="ag-ns-enhance-badge" class="ag-ns-pill" data-i18n="settings.common.reading">读取中…</span>
         </div>
         <div class="ag-ns-control" style="justify-content:space-between;width:100%">
-          <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="enhancePromptTier">
+          <div id="ag-ns-seg-enhance-tier" class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="enhancePromptTier">
             <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="0">0 · <span data-i18n="enhance.tier.0.short">原版</span></button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="1">1 · <span data-i18n="enhance.tier.1.short">基础</span></button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="2">2 · <span data-i18n="enhance.tier.2.short">精简</span></button>
@@ -2530,13 +2530,13 @@ svg[hidden] {
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="4">4 · <span data-i18n="enhance.tier.4.short">极简</span></button>
           </div>
           <div class="ag-ns-control">
-            <button type="button" class="ag-ns-btn is-primary" data-ag-ns-action="enhanceApply" data-i18n="enhance.btn.applyPrompt">应用提示词与标题设置</button>
-            <button type="button" class="ag-ns-btn ag-ns-btn-danger" data-ag-ns-action="enhanceRestoreAll" data-i18n="enhance.restoreAll.btn">全部恢复官方默认</button>
+            <button type="button" id="ag-ns-btn-enhance-apply" class="ag-ns-btn is-primary" data-ag-ns-action="enhanceApply" data-i18n="enhance.btn.applyPrompt">应用提示词与标题设置</button>
+            <button type="button" id="ag-ns-btn-enhance-restore" class="ag-ns-btn ag-ns-btn-danger" data-ag-ns-action="enhanceRestoreAll" data-i18n="enhance.restoreAll.btn">全部恢复官方默认</button>
           </div>
         </div>
       </div>
 
-      <div class="ag-ns-row is-switch-row" data-switch-row="enhanceChineseTitle">
+      <div id="ag-ns-row-enhance-title" class="ag-ns-row is-switch-row" data-switch-row="enhanceChineseTitle">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-enhanceChineseTitle" class="ag-ns-row-title" data-i18n="enhance.titlePatch.label">自动生成简体中文会话标题</div>
           <div id="ag-ns-desc-enhanceChineseTitle" class="ag-ns-row-desc" data-i18n="ns.enhanceTitle.desc">等长替换会话命名提示词，支持随时恢复英文</div>
@@ -3934,6 +3934,37 @@ svg[hidden] {
     if (enhBadge && status.enhanceBadgeText) {
       enhBadge.textContent = status.enhanceBadgeText;
       enhBadge.className = 'ag-ns-pill ' + (status.enhanceBadgeClass || '');
+    }
+    var enhDesc = byId(root, 'ag-ns-enhance-desc');
+    if (enhDesc && status.enhanceDescText) {
+      enhDesc.textContent = status.enhanceDescText;
+    }
+    var enhSeg = byId(root, 'ag-ns-seg-enhance-tier');
+    var isGlobalRules = status.enhanceMode === 'global_rules';
+    if (enhSeg && typeof enhSeg.querySelectorAll === 'function') {
+      var tierButtons = enhSeg.querySelectorAll('button[data-val]');
+      for (var ti = 0; ti < tierButtons.length; ti++) {
+        var tb = tierButtons[ti];
+        var tVal = tb.getAttribute('data-val');
+        var shouldHideBtn = isGlobalRules && (tVal === '3' || tVal === '4');
+        tb.hidden = Boolean(shouldHideBtn);
+        if (tb.style) tb.style.display = shouldHideBtn ? 'none' : '';
+        if (status.enhanceTierLabels && status.enhanceTierLabels[tVal]) {
+          tb.textContent = status.enhanceTierLabels[tVal];
+        }
+      }
+    }
+    var enhApplyBtn = byId(root, 'ag-ns-btn-enhance-apply');
+    if (enhApplyBtn && status.enhanceApplyText) {
+      enhApplyBtn.textContent = status.enhanceApplyText;
+    }
+    var enhRestoreBtn = byId(root, 'ag-ns-btn-enhance-restore');
+    if (enhRestoreBtn && status.enhanceRestoreText) {
+      enhRestoreBtn.textContent = status.enhanceRestoreText;
+    }
+    var enhTitleRow = byId(root, 'ag-ns-row-enhance-title');
+    if (enhTitleRow) {
+      enhTitleRow.hidden = Boolean(status.enhanceHideTitleRow);
     }
 
     // 紧邻免 TUN 代理开关的胶囊只在动态/异常状态出现（待重启、未注入、运行生效差异），稳态不重复显示「已启用/未启用」

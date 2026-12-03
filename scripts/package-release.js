@@ -24,6 +24,8 @@ const COMMON_FILES = [
   'restore.js',
   'live-host.js',
   'live-i18n.js',
+  'macos-notification-i18n.js',
+  'global-rules.js',
   'host-recovery.js',
   'host-guard.js',
   'local-api.js',
