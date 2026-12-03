@@ -83174,6 +83174,11 @@ svg[hidden] {
     }
 
     var isPrismCompanion = Boolean(status.prismCompanionMode);
+    var rowMainCapsule = byId(root, 'ag-ns-row-main-capsule-enabled');
+    if (rowMainCapsule) {
+      rowMainCapsule.hidden = isPrismCompanion;
+      if (rowMainCapsule.style) rowMainCapsule.style.display = isPrismCompanion ? 'none' : '';
+    }
     var secBottombar = byId(root, 'ag-ns-sec-bottombar');
     if (secBottombar) {
       secBottombar.hidden = isPrismCompanion;
@@ -93019,7 +93024,7 @@ if (typeof module !== 'undefined' && module.exports) {
     earlyDisposeHooks.push(() => hostSettingsCtrl?.dispose?.());
     earlyDisposeHooks.push(() => { if (nsEnhanceRestoreArmTimer) { clearTimeout(nsEnhanceRestoreArmTimer); nsEnhanceRestoreArmTimer = null; } });
   }
-  if (!isPrismCompanionRuntime() && typeof createSidebarAccountController === 'function') {
+  if (typeof createSidebarAccountController === 'function') {
     sidebarAccountCtrl = createSidebarAccountController({
       t,
       getState: () => {
@@ -93040,6 +93045,7 @@ if (typeof module !== 'undefined' && module.exports) {
       onRefreshActive: () => refreshAccountQuotaWithMotion(null, { isActive: true, fromSidebar: true }),
       onAddAccount: () => triggerOAuthAddAccount({ source: 'sidebar' }),
       onOpenAccountsPage: () => openPluginAccountsTab(),
+      onOpenProfileHome: () => openPersonalProfileHome?.({ trigger: 'sidebar-account' }),
       onOpenNativeSettings: (origBtn) => {
         if (origBtn && typeof origBtn.click === 'function') return false;
         return false;
@@ -128943,7 +128949,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   function mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow) {
-    if (!mainCapsuleEnabled || state.disposed || isHostMarketplaceActive()) {
+    if (isPrismCompanionRuntime() || !mainCapsuleEnabled || state.disposed || isHostMarketplaceActive()) {
       unmountMainCapsule();
       return;
     }
@@ -143750,7 +143756,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '04830d1e41c59a14',
+    buildId: 'e927a1e72a85d0c5',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

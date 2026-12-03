@@ -3986,6 +3986,11 @@ svg[hidden] {
     }
 
     var isPrismCompanion = Boolean(status.prismCompanionMode);
+    var rowMainCapsule = byId(root, 'ag-ns-row-main-capsule-enabled');
+    if (rowMainCapsule) {
+      rowMainCapsule.hidden = isPrismCompanion;
+      if (rowMainCapsule.style) rowMainCapsule.style.display = isPrismCompanion ? 'none' : '';
+    }
     var secBottombar = byId(root, 'ag-ns-sec-bottombar');
     if (secBottombar) {
       secBottombar.hidden = isPrismCompanion;

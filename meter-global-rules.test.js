@@ -66,6 +66,7 @@ function makeMiniUiDom() {
     'ag-ns-btn-enhance-apply': mkNode('button', 'ag-ns-btn-enhance-apply'),
     'ag-ns-btn-enhance-restore': mkNode('button', 'ag-ns-btn-enhance-restore'),
     'ag-ns-row-enhance-title': mkNode('div', 'ag-ns-row-enhance-title'),
+    'ag-ns-row-main-capsule-enabled': mkNode('div', 'ag-ns-row-main-capsule-enabled'),
     'ag-ns-sec-bottombar': mkNode('div', 'ag-ns-sec-bottombar'),
     'ag-ns-sec-experimental': mkNode('div', 'ag-ns-sec-experimental'),
     'ag-ns-row-client-lang': mkNode('div', 'ag-ns-row-client-lang'),
@@ -191,6 +192,7 @@ test('global-rules UI: context-settings-ui 在 global_rules 模式下仅显示 0
   assert.equal(nodes['ag-ns-btn-enhance-apply'].textContent, '应用全局规则');
   assert.equal(nodes['ag-ns-btn-enhance-restore'].textContent, '关闭托管规则');
   assert.equal(nodes['ag-ns-row-enhance-title'].hidden, true);
+  assert.equal(nodes['ag-ns-row-main-capsule-enabled'].hidden, true);
   assert.equal(nodes['ag-ns-sec-bottombar'].hidden, true);
   assert.equal(nodes['ag-ns-sec-experimental'].hidden, true);
   assert.equal(nodes['ag-ns-row-client-lang'].hidden, true);
@@ -210,6 +212,7 @@ test('global-rules UI: context-settings-ui 在 global_rules 模式下仅显示 0
   assert.equal(tierBtns[3].hidden, false);
   assert.equal(tierBtns[4].hidden, false);
   assert.equal(nodes['ag-ns-row-enhance-title'].hidden, false);
+  assert.equal(nodes['ag-ns-row-main-capsule-enabled'].hidden, false);
   assert.equal(nodes['ag-ns-sec-bottombar'].hidden, false);
   assert.equal(nodes['ag-ns-sec-experimental'].hidden, false);
   assert.equal(nodes['ag-ns-row-client-lang'].hidden, false);
@@ -314,172 +317,193 @@ test('安全防线与双布局回归: sanitizeGlobalRulesPayload / live-host mac
   }
 });
 
-test('Antigravity 2.37+ 顶栏五槽位胶囊兼容: 无 Open IDE 按钮时锚定 pane-titlebar-toolbar / titlebar-more-actions 左侧', () => {
+test('Antigravity 2.37+ 顶栏兼容性与 Prism 伴侣共存：非伴侣挂载五槽位胶囊，伴侣模式下移除顶栏胶囊并启用左下角账号胶囊', () => {
   const vm = require('node:vm');
   const rendererSrc = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
-  const idMap = new Map();
-  const matchSel = (node, sel) => String(sel || '').split(',').some((rawPart) => {
-    const part = rawPart.trim();
-    if (!part) return false;
-    if (part.startsWith('#')) return node.id === part.slice(1);
-    const attrM = part.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]$/);
-    if (attrM) {
-      const val = node.getAttribute(attrM[1]);
-      return attrM[2] !== undefined ? val === attrM[2] : val !== null;
-    }
-    if (part === '[class*="@container/titlebar"]') return String(node.className || '').includes('@container/titlebar');
-    if (/^[a-zA-Z0-9]+$/.test(part)) return node.tagName === part.toUpperCase();
-    return false;
-  });
-  const walkAll = (rootNode, pred, out = []) => {
-    for (const c of (rootNode?.children || [])) {
-      if (pred(c)) out.push(c);
-      walkAll(c, pred, out);
-    }
-    return out;
-  };
-  let rootDocEl = null;
-  const makeDomEl = (tag = 'div', attrs = {}) => {
-    const attrMap = new Map(Object.entries(attrs));
-    const el = {
-      nodeType: 1,
-      tagName: String(tag).toUpperCase(),
-      id: attrs.id || '',
-      className: attrs.className || '',
-      style: { cssText: '', setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; }, display: '' },
-      children: [],
-      parentElement: null,
+  const runCase = (prismCompanionMode) => {
+    const idMap = new Map();
+    const matchSel = (node, sel) => String(sel || '').split(',').some((rawPart) => {
+      const part = rawPart.trim();
+      if (!part) return false;
+      if (part.startsWith('#')) return node.id === part.slice(1);
+      const attrM = part.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]$/);
+      if (attrM) {
+        const val = node.getAttribute(attrM[1]);
+        return attrM[2] !== undefined ? val === attrM[2] : val !== null;
+      }
+      if (part === '[class*="@container/titlebar"]') return String(node.className || '').includes('@container/titlebar');
+      if (/^[a-zA-Z0-9]+$/.test(part)) return node.tagName === part.toUpperCase();
+      return false;
+    });
+    const walkAll = (rootNode, pred, out = []) => {
+      for (const c of (rootNode?.children || [])) {
+        if (pred(c)) out.push(c);
+        walkAll(c, pred, out);
+      }
+      return out;
+    };
+    let rootDocEl = null;
+    const makeDomEl = (tag = 'div', attrs = {}) => {
+      const attrMap = new Map(Object.entries(attrs));
+      const el = {
+        nodeType: 1,
+        tagName: String(tag).toUpperCase(),
+        id: attrs.id || '',
+        className: attrs.className || '',
+        style: { cssText: '', setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; }, display: '' },
+        children: [],
+        parentElement: null,
+        hidden: false,
+        disabled: false,
+        textContent: '',
+        innerHTML: '',
+        options: [],
+        selectedOptions: [],
+        get nextSibling() {
+          if (!this.parentElement) return null;
+          const arr = this.parentElement.children;
+          const i = arr.indexOf(this);
+          return i >= 0 && i + 1 < arr.length ? arr[i + 1] : null;
+        },
+        get nextElementSibling() { return this.nextSibling; },
+        get isConnected() {
+          let p = this;
+          while (p) { if (p === rootDocEl) return true; p = p.parentElement; }
+          return false;
+        },
+        classList: {
+          add(c) { el.className = `${el.className} ${c}`.trim(); },
+          remove() {},
+          contains(c) { return String(el.className || '').split(/\s+/).includes(c); }
+        },
+        setAttribute(k, v) { attrMap.set(k, String(v)); if (k === 'id') idMap.set(String(v), el); },
+        getAttribute(k) { return attrMap.get(k) ?? null; },
+        hasAttribute(k) { return attrMap.has(k); },
+        removeAttribute(k) { attrMap.delete(k); },
+        appendChild(c) {
+          if (!c) return c;
+          if (c.parentElement) c.parentElement.children = c.parentElement.children.filter(x => x !== c);
+          c.parentElement = el;
+          el.children.push(c);
+          return c;
+        },
+        insertBefore(c, ref) {
+          if (!c) return c;
+          if (c.parentElement) c.parentElement.children = c.parentElement.children.filter(x => x !== c);
+          c.parentElement = el;
+          const idx = ref ? el.children.indexOf(ref) : -1;
+          if (idx >= 0) el.children.splice(idx, 0, c);
+          else el.children.push(c);
+          return c;
+        },
+        remove() {
+          if (el.parentElement) el.parentElement.children = el.parentElement.children.filter(x => x !== el);
+          el.parentElement = null;
+        },
+        replaceChildren(...items) { el.children = []; items.forEach(x => el.appendChild(x)); },
+        closest(sel) {
+          let p = el;
+          while (p) { if (matchSel(p, sel)) return p; p = p.parentElement; }
+          return null;
+        },
+        querySelector(sel) { return walkAll(el, n => matchSel(n, sel))[0] || null; },
+        querySelectorAll(sel) { return walkAll(el, n => matchSel(n, sel)); },
+        contains(target) {
+          let p = target;
+          while (p) { if (p === el) return true; p = p.parentElement; }
+          return false;
+        },
+        matches(sel) { return matchSel(el, sel); },
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent() {},
+        getBoundingClientRect() {
+          return { left: 0, top: 6, width: el.className.includes('@container/titlebar') ? 1213 : 240, height: 28, right: 240, bottom: 34 };
+        }
+      };
+      if (el.id) idMap.set(el.id, el);
+      el.attachShadow = () => ({
+        set innerHTML(_v) {},
+        getElementById: (id) => el.querySelector(`#${id}`) || makeDomEl('div', { id }),
+        querySelector: (s) => el.querySelector(s),
+        querySelectorAll: (s) => el.querySelectorAll(s),
+        appendChild: (c) => el.appendChild(c)
+      });
+      return el;
+    };
+    rootDocEl = makeDomEl('html');
+    const bodyEl = makeDomEl('body');
+    rootDocEl.appendChild(bodyEl);
+
+    const titlebar = makeDomEl('div', { className: 'flex w-full @container/titlebar' });
+    const paneToolbar = makeDomEl('div', { 'data-testid': 'pane-titlebar-toolbar' });
+    const actionGroup = makeDomEl('div', { className: 'flex items-center gap-1' });
+    const moreBtn = makeDomEl('button', { 'data-testid': 'titlebar-more-actions' });
+    const overviewBtn = makeDomEl('button', { 'data-testid': 'toggle-overview-panel' });
+    actionGroup.appendChild(moreBtn);
+    actionGroup.appendChild(overviewBtn);
+    paneToolbar.appendChild(actionGroup);
+    titlebar.appendChild(paneToolbar);
+    bodyEl.appendChild(titlebar);
+
+    const sidebarFooter = makeDomEl('div', { className: 'flex flex-col gap-px pt-2 px-2' });
+    const nativeSettingsBtn = makeDomEl('button', { 'data-testid': 'settings-button' });
+    sidebarFooter.appendChild(nativeSettingsBtn);
+    bodyEl.appendChild(sidebarFooter);
+
+    const doc = {
+      documentElement: rootDocEl,
+      body: bodyEl,
       hidden: false,
-      disabled: false,
-      textContent: '',
-      innerHTML: '',
-      options: [],
-      selectedOptions: [],
-      get nextSibling() {
-        if (!this.parentElement) return null;
-        const arr = this.parentElement.children;
-        const i = arr.indexOf(this);
-        return i >= 0 && i + 1 < arr.length ? arr[i + 1] : null;
-      },
-      get isConnected() {
-        let p = this;
-        while (p) { if (p === rootDocEl) return true; p = p.parentElement; }
-        return false;
-      },
-      classList: {
-        add(c) { el.className = `${el.className} ${c}`.trim(); },
-        remove() {},
-        contains(c) { return String(el.className || '').split(/\s+/).includes(c); }
-      },
-      setAttribute(k, v) { attrMap.set(k, String(v)); if (k === 'id') idMap.set(String(v), el); },
-      getAttribute(k) { return attrMap.get(k) ?? null; },
-      removeAttribute(k) { attrMap.delete(k); },
-      appendChild(c) {
-        if (!c) return c;
-        if (c.parentElement) c.parentElement.children = c.parentElement.children.filter(x => x !== c);
-        c.parentElement = el;
-        el.children.push(c);
-        return c;
-      },
-      insertBefore(c, ref) {
-        if (!c) return c;
-        if (c.parentElement) c.parentElement.children = c.parentElement.children.filter(x => x !== c);
-        c.parentElement = el;
-        const idx = ref ? el.children.indexOf(ref) : -1;
-        if (idx >= 0) el.children.splice(idx, 0, c);
-        else el.children.push(c);
-        return c;
-      },
-      remove() {
-        if (el.parentElement) el.parentElement.children = el.parentElement.children.filter(x => x !== el);
-        el.parentElement = null;
-      },
-      replaceChildren(...items) { el.children = []; items.forEach(x => el.appendChild(x)); },
-      closest(sel) {
-        let p = el;
-        while (p) { if (matchSel(p, sel)) return p; p = p.parentElement; }
-        return null;
-      },
-      querySelector(sel) { return walkAll(el, n => matchSel(n, sel))[0] || null; },
-      querySelectorAll(sel) { return walkAll(el, n => matchSel(n, sel)); },
-      contains(target) {
-        let p = target;
-        while (p) { if (p === el) return true; p = p.parentElement; }
-        return false;
-      },
-      matches(sel) { return matchSel(el, sel); },
+      createElement: (tag) => makeDomEl(tag),
+      getElementById: (id) => idMap.get(id) || walkAll(rootDocEl, n => n.id === id)[0] || null,
+      querySelector: (sel) => walkAll(rootDocEl, n => matchSel(n, sel))[0] || null,
+      querySelectorAll: (sel) => walkAll(rootDocEl, n => matchSel(n, sel)),
+      addEventListener() {},
+      removeEventListener() {}
+    };
+    const sandbox = {
+      location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
+      document: doc,
+      innerWidth: 1440,
+      __APP_CONFIG__: { csrfToken: 't' },
+      __AGContextMeterHotReloadContext: prismCompanionMode ? { prismCompanionMode: true } : {},
       addEventListener() {},
       removeEventListener() {},
-      dispatchEvent() {},
-      getBoundingClientRect() {
-        return { left: 0, top: 6, width: el.className.includes('@container/titlebar') ? 1213 : 100, height: 28, right: 100, bottom: 34 };
-      }
+      matchMedia: () => ({ matches: false }),
+      __AGContextMeterCore: require('./meter-core'),
+      AbortController,
+      Date,
+      setTimeout: () => 1,
+      clearTimeout() {},
+      setInterval: () => 1,
+      clearInterval() {},
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({}) })
     };
-    if (el.id) idMap.set(el.id, el);
-    el.attachShadow = () => ({
-      set innerHTML(_v) {},
-      getElementById: (id) => el.querySelector(`#${id}`) || makeDomEl('div', { id }),
-      querySelector: (s) => el.querySelector(s),
-      querySelectorAll: (s) => el.querySelectorAll(s),
-      appendChild: (c) => el.appendChild(c)
-    });
-    return el;
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(rendererSrc, sandbox);
+    const api = sandbox.__AGContextMeter;
+    api.syncMainCapsuleForTest();
+    return {
+      cap: api.getMainCapsuleState(),
+      hostNode: doc.getElementById('ag-om-main-capsule-host'),
+      moreBtn,
+      sidebarState: api.getSidebarAccountStateForTest()
+    };
   };
-  rootDocEl = makeDomEl('html');
-  const bodyEl = makeDomEl('body');
-  rootDocEl.appendChild(bodyEl);
 
-  const titlebar = makeDomEl('div', { className: 'flex w-full @container/titlebar' });
-  const paneToolbar = makeDomEl('div', { 'data-testid': 'pane-titlebar-toolbar' });
-  const actionGroup = makeDomEl('div', { className: 'flex items-center gap-1' });
-  const moreBtn = makeDomEl('button', { 'data-testid': 'titlebar-more-actions' });
-  const overviewBtn = makeDomEl('button', { 'data-testid': 'toggle-overview-panel' });
-  actionGroup.appendChild(moreBtn);
-  actionGroup.appendChild(overviewBtn);
-  paneToolbar.appendChild(actionGroup);
-  titlebar.appendChild(paneToolbar);
-  bodyEl.appendChild(titlebar);
+  // 1) 非伴侣模式：2.37+ 顶栏挂载五槽位胶囊于 titlebar-more-actions (⋮) 左侧
+  const nonPrism = runCase(false);
+  assert.equal(nonPrism.cap.enabled, true);
+  assert.equal(nonPrism.cap.hostConnected, true, '非伴侣模式下 2.37+ 顶栏应成功挂载 #ag-om-main-capsule-host');
+  assert.equal(nonPrism.cap.anchorKind, 'pane-titlebar-toolbar');
+  assert.ok(nonPrism.hostNode, 'DOM 中应存在 #ag-om-main-capsule-host');
+  assert.equal(nonPrism.hostNode.nextSibling, nonPrism.moreBtn, '五槽位胶囊应紧贴在 titlebar-more-actions (⋮) 左侧');
 
-  const doc = {
-    documentElement: rootDocEl,
-    body: bodyEl,
-    hidden: false,
-    createElement: (tag) => makeDomEl(tag),
-    getElementById: (id) => idMap.get(id) || walkAll(rootDocEl, n => n.id === id)[0] || null,
-    querySelector: (sel) => walkAll(rootDocEl, n => matchSel(n, sel))[0] || null,
-    querySelectorAll: (sel) => walkAll(rootDocEl, n => matchSel(n, sel)),
-    addEventListener() {},
-    removeEventListener() {}
-  };
-  const sandbox = {
-    location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
-    document: doc,
-    innerWidth: 1440,
-    __APP_CONFIG__: { csrfToken: 't' },
-    __AGContextMeterHotReloadContext: { prismCompanionMode: true },
-    addEventListener() {},
-    removeEventListener() {},
-    matchMedia: () => ({ matches: false }),
-    __AGContextMeterCore: require('./meter-core'),
-    AbortController,
-    Date,
-    setTimeout: () => 1,
-    clearTimeout() {},
-    setInterval: () => 1,
-    clearInterval() {},
-    fetch: async () => ({ ok: true, status: 200, json: async () => ({}) })
-  };
-  sandbox.window = sandbox;
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(rendererSrc, sandbox);
-  const api = sandbox.__AGContextMeter;
-  api.syncMainCapsuleForTest();
-  const cap = api.getMainCapsuleState();
-  assert.equal(cap.enabled, true);
-  assert.equal(cap.hostConnected, true, '2.37+ 顶栏应成功挂载 #ag-om-main-capsule-host');
-  assert.equal(cap.anchorKind, 'pane-titlebar-toolbar');
-  const hostNode = doc.getElementById('ag-om-main-capsule-host');
-  assert.ok(hostNode, 'DOM 中应存在 #ag-om-main-capsule-host');
-  assert.equal(hostNode.nextSibling, moreBtn, '五槽位胶囊应紧贴在 titlebar-more-actions (⋮) 左侧');
+  // 2) Prism 伴侣模式：移除顶栏五槽位胶囊，同时启用左下角设置位账号胶囊
+  const prism = runCase(true);
+  assert.equal(prism.cap.hostConnected, false, 'Prism 伴侣模式下不得挂载顶栏五槽位胶囊');
+  assert.ok(prism.sidebarState, 'Prism 伴侣模式下应启用左下角 sidebarAccountCtrl');
 });

@@ -38418,7 +38418,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     earlyDisposeHooks.push(() => hostSettingsCtrl?.dispose?.());
     earlyDisposeHooks.push(() => { if (nsEnhanceRestoreArmTimer) { clearTimeout(nsEnhanceRestoreArmTimer); nsEnhanceRestoreArmTimer = null; } });
   }
-  if (!isPrismCompanionRuntime() && typeof createSidebarAccountController === 'function') {
+  if (typeof createSidebarAccountController === 'function') {
     sidebarAccountCtrl = createSidebarAccountController({
       t,
       getState: () => {
@@ -38439,6 +38439,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       onRefreshActive: () => refreshAccountQuotaWithMotion(null, { isActive: true, fromSidebar: true }),
       onAddAccount: () => triggerOAuthAddAccount({ source: 'sidebar' }),
       onOpenAccountsPage: () => openPluginAccountsTab(),
+      onOpenProfileHome: () => openPersonalProfileHome?.({ trigger: 'sidebar-account' }),
       onOpenNativeSettings: (origBtn) => {
         if (origBtn && typeof origBtn.click === 'function') return false;
         return false;
@@ -39792,7 +39793,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function mountOrUpdateMainCapsule(mtbMod, sharedSnapshot, langTag, scopeKeyNow) {
-    if (!mainCapsuleEnabled || state.disposed || isHostMarketplaceActive()) {
+    if (isPrismCompanionRuntime() || !mainCapsuleEnabled || state.disposed || isHostMarketplaceActive()) {
       unmountMainCapsule();
       return;
     }
