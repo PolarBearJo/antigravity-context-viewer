@@ -65,7 +65,14 @@ function makeMiniUiDom() {
     'ag-ns-seg-enhance-tier': seg,
     'ag-ns-btn-enhance-apply': mkNode('button', 'ag-ns-btn-enhance-apply'),
     'ag-ns-btn-enhance-restore': mkNode('button', 'ag-ns-btn-enhance-restore'),
-    'ag-ns-row-enhance-title': mkNode('div', 'ag-ns-row-enhance-title')
+    'ag-ns-row-enhance-title': mkNode('div', 'ag-ns-row-enhance-title'),
+    'ag-ns-sec-bottombar': mkNode('div', 'ag-ns-sec-bottombar'),
+    'ag-ns-sec-experimental': mkNode('div', 'ag-ns-sec-experimental'),
+    'ag-ns-row-client-lang': mkNode('div', 'ag-ns-row-client-lang'),
+    'ag-ns-row-brand-title': mkNode('div', 'ag-ns-row-brand-title'),
+    'ag-ns-title-sec-i18n': mkNode('h2', 'ag-ns-title-sec-i18n'),
+    'ag-ns-title-barFontScale': mkNode('div', 'ag-ns-title-barFontScale'),
+    'ag-ns-desc-barFontScale': mkNode('div', 'ag-ns-desc-barFontScale')
   };
   const root = {
     getElementById: (id) => nodes[id] || null,
@@ -170,7 +177,8 @@ test('global-rules UI: context-settings-ui 在 global_rules 模式下仅显示 0
       enhanceTierLabels: { '0': '0档·仅个人规则', '1': '1档·轻度防幻觉', '2': '2档·严格防幻觉' },
       enhanceApplyText: '应用全局规则',
       enhanceRestoreText: '关闭托管规则',
-      enhanceHideTitleRow: true
+      enhanceHideTitleRow: true,
+      prismCompanionMode: true
     }
   });
 
@@ -183,18 +191,31 @@ test('global-rules UI: context-settings-ui 在 global_rules 模式下仅显示 0
   assert.equal(nodes['ag-ns-btn-enhance-apply'].textContent, '应用全局规则');
   assert.equal(nodes['ag-ns-btn-enhance-restore'].textContent, '关闭托管规则');
   assert.equal(nodes['ag-ns-row-enhance-title'].hidden, true);
+  assert.equal(nodes['ag-ns-sec-bottombar'].hidden, true);
+  assert.equal(nodes['ag-ns-sec-experimental'].hidden, true);
+  assert.equal(nodes['ag-ns-row-client-lang'].hidden, true);
+  assert.equal(nodes['ag-ns-row-brand-title'].hidden, true);
+  assert.equal(nodes['ag-ns-title-sec-i18n'].textContent, '插件面板语言');
+  assert.equal(nodes['ag-ns-title-barFontScale'].textContent, '回复尾标字号');
 
-  // 切回 binary_patch 模式应恢复 3/4 档与中文标题行
+  // 切回 binary_patch 且退出 Prism 伴侣模式应恢复 3/4 档与隐藏区
   renderContextSettingsUI(root, {
     settings: { enhancePromptTier: '4' },
     status: {
       enhanceMode: 'binary_patch',
-      enhanceHideTitleRow: false
+      enhanceHideTitleRow: false,
+      prismCompanionMode: false
     }
   });
   assert.equal(tierBtns[3].hidden, false);
   assert.equal(tierBtns[4].hidden, false);
   assert.equal(nodes['ag-ns-row-enhance-title'].hidden, false);
+  assert.equal(nodes['ag-ns-sec-bottombar'].hidden, false);
+  assert.equal(nodes['ag-ns-sec-experimental'].hidden, false);
+  assert.equal(nodes['ag-ns-row-client-lang'].hidden, false);
+  assert.equal(nodes['ag-ns-row-brand-title'].hidden, false);
+  assert.equal(nodes['ag-ns-title-sec-i18n'].textContent, '客户端界面语言与品牌');
+  assert.equal(nodes['ag-ns-title-barFontScale'].textContent, '底栏与回复尾标字号');
 });
 
 test('安全防线与双布局回归: sanitizeGlobalRulesPayload / live-host macOS 写前拦截 / 分层 live-runtime 热重载', async () => {
@@ -291,4 +312,174 @@ test('安全防线与双布局回归: sanitizeGlobalRulesPayload / live-host mac
     if (origPlatformDesc) Object.defineProperty(process, 'platform', origPlatformDesc);
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('Antigravity 2.37+ 顶栏五槽位胶囊兼容: 无 Open IDE 按钮时锚定 pane-titlebar-toolbar / titlebar-more-actions 左侧', () => {
+  const vm = require('node:vm');
+  const rendererSrc = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
+  const idMap = new Map();
+  const matchSel = (node, sel) => String(sel || '').split(',').some((rawPart) => {
+    const part = rawPart.trim();
+    if (!part) return false;
+    if (part.startsWith('#')) return node.id === part.slice(1);
+    const attrM = part.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]$/);
+    if (attrM) {
+      const val = node.getAttribute(attrM[1]);
+      return attrM[2] !== undefined ? val === attrM[2] : val !== null;
+    }
+    if (part === '[class*="@container/titlebar"]') return String(node.className || '').includes('@container/titlebar');
+    if (/^[a-zA-Z0-9]+$/.test(part)) return node.tagName === part.toUpperCase();
+    return false;
+  });
+  const walkAll = (rootNode, pred, out = []) => {
+    for (const c of (rootNode?.children || [])) {
+      if (pred(c)) out.push(c);
+      walkAll(c, pred, out);
+    }
+    return out;
+  };
+  let rootDocEl = null;
+  const makeDomEl = (tag = 'div', attrs = {}) => {
+    const attrMap = new Map(Object.entries(attrs));
+    const el = {
+      nodeType: 1,
+      tagName: String(tag).toUpperCase(),
+      id: attrs.id || '',
+      className: attrs.className || '',
+      style: { cssText: '', setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; }, display: '' },
+      children: [],
+      parentElement: null,
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      options: [],
+      selectedOptions: [],
+      get nextSibling() {
+        if (!this.parentElement) return null;
+        const arr = this.parentElement.children;
+        const i = arr.indexOf(this);
+        return i >= 0 && i + 1 < arr.length ? arr[i + 1] : null;
+      },
+      get isConnected() {
+        let p = this;
+        while (p) { if (p === rootDocEl) return true; p = p.parentElement; }
+        return false;
+      },
+      classList: {
+        add(c) { el.className = `${el.className} ${c}`.trim(); },
+        remove() {},
+        contains(c) { return String(el.className || '').split(/\s+/).includes(c); }
+      },
+      setAttribute(k, v) { attrMap.set(k, String(v)); if (k === 'id') idMap.set(String(v), el); },
+      getAttribute(k) { return attrMap.get(k) ?? null; },
+      removeAttribute(k) { attrMap.delete(k); },
+      appendChild(c) {
+        if (!c) return c;
+        if (c.parentElement) c.parentElement.children = c.parentElement.children.filter(x => x !== c);
+        c.parentElement = el;
+        el.children.push(c);
+        return c;
+      },
+      insertBefore(c, ref) {
+        if (!c) return c;
+        if (c.parentElement) c.parentElement.children = c.parentElement.children.filter(x => x !== c);
+        c.parentElement = el;
+        const idx = ref ? el.children.indexOf(ref) : -1;
+        if (idx >= 0) el.children.splice(idx, 0, c);
+        else el.children.push(c);
+        return c;
+      },
+      remove() {
+        if (el.parentElement) el.parentElement.children = el.parentElement.children.filter(x => x !== el);
+        el.parentElement = null;
+      },
+      replaceChildren(...items) { el.children = []; items.forEach(x => el.appendChild(x)); },
+      closest(sel) {
+        let p = el;
+        while (p) { if (matchSel(p, sel)) return p; p = p.parentElement; }
+        return null;
+      },
+      querySelector(sel) { return walkAll(el, n => matchSel(n, sel))[0] || null; },
+      querySelectorAll(sel) { return walkAll(el, n => matchSel(n, sel)); },
+      contains(target) {
+        let p = target;
+        while (p) { if (p === el) return true; p = p.parentElement; }
+        return false;
+      },
+      matches(sel) { return matchSel(el, sel); },
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {},
+      getBoundingClientRect() {
+        return { left: 0, top: 6, width: el.className.includes('@container/titlebar') ? 1213 : 100, height: 28, right: 100, bottom: 34 };
+      }
+    };
+    if (el.id) idMap.set(el.id, el);
+    el.attachShadow = () => ({
+      set innerHTML(_v) {},
+      getElementById: (id) => el.querySelector(`#${id}`) || makeDomEl('div', { id }),
+      querySelector: (s) => el.querySelector(s),
+      querySelectorAll: (s) => el.querySelectorAll(s),
+      appendChild: (c) => el.appendChild(c)
+    });
+    return el;
+  };
+  rootDocEl = makeDomEl('html');
+  const bodyEl = makeDomEl('body');
+  rootDocEl.appendChild(bodyEl);
+
+  const titlebar = makeDomEl('div', { className: 'flex w-full @container/titlebar' });
+  const paneToolbar = makeDomEl('div', { 'data-testid': 'pane-titlebar-toolbar' });
+  const actionGroup = makeDomEl('div', { className: 'flex items-center gap-1' });
+  const moreBtn = makeDomEl('button', { 'data-testid': 'titlebar-more-actions' });
+  const overviewBtn = makeDomEl('button', { 'data-testid': 'toggle-overview-panel' });
+  actionGroup.appendChild(moreBtn);
+  actionGroup.appendChild(overviewBtn);
+  paneToolbar.appendChild(actionGroup);
+  titlebar.appendChild(paneToolbar);
+  bodyEl.appendChild(titlebar);
+
+  const doc = {
+    documentElement: rootDocEl,
+    body: bodyEl,
+    hidden: false,
+    createElement: (tag) => makeDomEl(tag),
+    getElementById: (id) => idMap.get(id) || walkAll(rootDocEl, n => n.id === id)[0] || null,
+    querySelector: (sel) => walkAll(rootDocEl, n => matchSel(n, sel))[0] || null,
+    querySelectorAll: (sel) => walkAll(rootDocEl, n => matchSel(n, sel)),
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const sandbox = {
+    location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
+    document: doc,
+    innerWidth: 1440,
+    __APP_CONFIG__: { csrfToken: 't' },
+    __AGContextMeterHotReloadContext: { prismCompanionMode: true },
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    __AGContextMeterCore: require('./meter-core'),
+    AbortController,
+    Date,
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {},
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({}) })
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(rendererSrc, sandbox);
+  const api = sandbox.__AGContextMeter;
+  api.syncMainCapsuleForTest();
+  const cap = api.getMainCapsuleState();
+  assert.equal(cap.enabled, true);
+  assert.equal(cap.hostConnected, true, '2.37+ 顶栏应成功挂载 #ag-om-main-capsule-host');
+  assert.equal(cap.anchorKind, 'pane-titlebar-toolbar');
+  const hostNode = doc.getElementById('ag-om-main-capsule-host');
+  assert.ok(hostNode, 'DOM 中应存在 #ag-om-main-capsule-host');
+  assert.equal(hostNode.nextSibling, moreBtn, '五槽位胶囊应紧贴在 titlebar-more-actions (⋮) 左侧');
 });

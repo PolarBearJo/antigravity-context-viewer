@@ -63,7 +63,13 @@ const {
       statusPillLangDesc: '选择状态胶囊标签语言，支持跟随插件语言或强制中英文',
       statusPillLangAuto: '跟随插件',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      prismPanelLangGroupTitle: '插件面板语言',
+      defaultI18nGroupTitle: '客户端界面语言与品牌',
+      prismFooterFontTitle: '回复尾标字号',
+      prismFooterFontDesc: '调节助手回复尾部统计的字号档位',
+      defaultBarFontTitle: '底栏与回复尾标字号',
+      defaultBarFontDesc: '调节底栏状态条与助手回复尾部统计的字号档位'
     }),
     'zh-TW': Object.freeze({
       cliColorTitle: 'CLI 圖示顏色',
@@ -92,7 +98,13 @@ const {
       statusPillLangDesc: '選擇狀態膠囊標籤語言，支援跟隨外掛語言或強制中英文',
       statusPillLangAuto: '跟隨外掛',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      prismPanelLangGroupTitle: '外掛面板語言',
+      defaultI18nGroupTitle: '用戶端介面語言與品牌',
+      prismFooterFontTitle: '回覆尾標字號',
+      prismFooterFontDesc: '調整助手回覆尾部統計的字號檔位',
+      defaultBarFontTitle: '底欄與回覆尾標字號',
+      defaultBarFontDesc: '調整底欄狀態列與助手回覆尾部統計的字號檔位'
     }),
     en: Object.freeze({
       cliColorTitle: 'CLI icon color',
@@ -121,7 +133,13 @@ const {
       statusPillLangDesc: 'Override display language for the status pill independently of the plugin language',
       statusPillLangAuto: 'Follow plugin',
       statusPillLangZh: '中文',
-      statusPillLangEn: 'English'
+      statusPillLangEn: 'English',
+      prismPanelLangGroupTitle: 'Panel Language',
+      defaultI18nGroupTitle: 'Client UI Language & Brand',
+      prismFooterFontTitle: 'Turn Footer Font Size',
+      prismFooterFontDesc: 'Adjust font size for per-turn footer stats',
+      defaultBarFontTitle: 'Bar & Footer Font Size',
+      defaultBarFontDesc: 'Adjust font size for composer bar and per-turn footer stats'
     })
   });
 
@@ -2395,9 +2413,9 @@ svg[hidden] {
 
   <!-- 5. 客户端界面语言与品牌 -->
   <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card">
-    <h2 class="ag-ns-group-title" data-i18n="ns.group.i18n">客户端界面语言与品牌</h2>
+    <h2 id="ag-ns-title-sec-i18n" class="ag-ns-group-title" data-i18n="ns.group.i18n">客户端界面语言与品牌</h2>
     <div class="ag-ns-card">
-      <div class="ag-ns-row ag-ns-row-stack">
+      <div id="ag-ns-row-client-lang" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
             <div class="ag-ns-row-title" data-i18n="ns.clientLang.title">Antigravity 客户端界面语言</div>
@@ -2415,7 +2433,7 @@ svg[hidden] {
         <div id="ag-ns-client-lang-feedback" class="ag-ns-note-box" hidden></div>
       </div>
 
-      <div class="ag-ns-row">
+      <div id="ag-ns-row-brand-title" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.brand.title">左上角品牌文字显示</div>
           <div id="ag-ns-brand-desc" class="ag-ns-row-desc" data-i18n="ns.brand.desc">仅作用于宿主左上角品牌位，不影响插件面板语言</div>
@@ -3966,6 +3984,40 @@ svg[hidden] {
     if (enhTitleRow) {
       enhTitleRow.hidden = Boolean(status.enhanceHideTitleRow);
     }
+
+    var isPrismCompanion = Boolean(status.prismCompanionMode);
+    var secBottombar = byId(root, 'ag-ns-sec-bottombar');
+    if (secBottombar) {
+      secBottombar.hidden = isPrismCompanion;
+      if (secBottombar.style) secBottombar.style.display = isPrismCompanion ? 'none' : '';
+    }
+    var secExperimental = byId(root, 'ag-ns-sec-experimental');
+    if (secExperimental) {
+      secExperimental.hidden = isPrismCompanion;
+      if (secExperimental.style) secExperimental.style.display = isPrismCompanion ? 'none' : '';
+    }
+    var rowClientLang = byId(root, 'ag-ns-row-client-lang');
+    if (rowClientLang) {
+      rowClientLang.hidden = isPrismCompanion;
+      if (rowClientLang.style) rowClientLang.style.display = isPrismCompanion ? 'none' : '';
+    }
+    var rowBrandTitle = byId(root, 'ag-ns-row-brand-title');
+    if (rowBrandTitle) {
+      rowBrandTitle.hidden = isPrismCompanion;
+      if (rowBrandTitle.style) rowBrandTitle.style.display = isPrismCompanion ? 'none' : '';
+    }
+    setTextById(
+      'ag-ns-title-sec-i18n',
+      isPrismCompanion ? extraCopy.prismPanelLangGroupTitle : extraCopy.defaultI18nGroupTitle
+    );
+    setTextById(
+      'ag-ns-title-barFontScale',
+      isPrismCompanion ? extraCopy.prismFooterFontTitle : extraCopy.defaultBarFontTitle
+    );
+    setTextById(
+      'ag-ns-desc-barFontScale',
+      isPrismCompanion ? extraCopy.prismFooterFontDesc : extraCopy.defaultBarFontDesc
+    );
 
     // 紧邻免 TUN 代理开关的胶囊只在动态/异常状态出现（待重启、未注入、运行生效差异），稳态不重复显示「已启用/未启用」
     var proxyBadge = byId(root, 'ag-ns-proxy-badge');

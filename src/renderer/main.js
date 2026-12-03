@@ -37688,6 +37688,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             autoGuardDisableRemove: agUnread || (!ag?.hookRegistered && !ag?.scriptInstalled),
             enhanceBadgeText: enhBadgeText,
             enhanceBadgeClass: enhBadgeClass,
+            prismCompanionMode: isPrismCompanionRuntime(),
             enhanceMode: isEnhGlobalRules ? 'global_rules' : 'binary_patch',
             enhanceDescText: isEnhGlobalRules ? t('ns.enhance.globalRulesDesc') : t('ns.enhance.desc'),
             enhanceHideTitleRow: isEnhGlobalRules,
@@ -39545,6 +39546,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const tbBtn = allButtons[0];
       const hdr = tbBtn.closest?.('[data-testid="title-menu-bar"], header') || tbBtn.parentElement;
       return buildAnchor(tbBtn, hdr, 'titlebar-fallback');
+    }
+
+    // Priority 4: 兼容 Antigravity 2.37+ 顶栏（移除 Open IDE 文字按钮后改用 pane-titlebar-toolbar / titlebar-more-actions）
+    const toolbars = Array.from(document.querySelectorAll('[data-testid="pane-titlebar-toolbar"]'))
+      .filter((tb) => !isNodeInsideAuxOrSystemControls(tb) && !tb.closest?.('[data-testid="title-menu-bar"]'));
+    for (const tb of toolbars) {
+      const refBtn = tb.querySelector?.('[data-testid="titlebar-more-actions"], [data-testid="toggle-overview-panel"], button, [role="button"]');
+      if (refBtn && !refBtn.hidden && refBtn.parentElement && !isNodeInsideAuxOrSystemControls(refBtn)) {
+        const hdr = tb.closest?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header, header') || tb.parentElement || tb;
+        return buildAnchor(refBtn, hdr, 'pane-titlebar-toolbar');
+      }
+    }
+    const moreBtns = Array.from(document.querySelectorAll('[data-testid="titlebar-more-actions"]'))
+      .filter((b) => !b.hidden && b.parentElement && !isNodeInsideAuxOrSystemControls(b) && !b.closest?.('[data-testid="title-menu-bar"]'));
+    if (moreBtns.length > 0) {
+      const mb = moreBtns[0];
+      const hdr = mb.closest?.('[class*="@container/titlebar"], [data-testid="conversation-header"], .conv-header, header') || mb.parentElement;
+      return buildAnchor(mb, hdr, 'pane-titlebar-toolbar');
     }
     return null;
   }
@@ -56080,6 +56099,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   if (el('chk-show-composer-quota')) el('chk-show-composer-quota').checked = showComposerQuotaSummary;
   cleanupLegacyModelPickerArtifacts();
   if (el('chk-next-prompt-enabled')) el('chk-next-prompt-enabled').checked = nextPromptEnabled;
+  if (isPrismCompanionRuntime()) {
+    for (const rowId of ['row-composer-quota', 'row-next-prompt', 'client-brand-lang-card']) {
+      const rowNode = el(rowId);
+      if (rowNode) rowNode.hidden = true;
+    }
+  }
   if (el('chk-show-turn-footer-stats')) el('chk-show-turn-footer-stats').checked = showTurnFooterStats;
   syncSessionStatusPillControlsUi();
   try { syncSessionStatusPill(); } catch { }
