@@ -2,7 +2,7 @@
 
 /**
  * macOS CI 真机 Mach-O 编译、Apple codesign 重签名/entitlements 保留、原生执行及失败回滚实测脚本。
- * 仅在 macOS runner 的系统临时隔离目录中运行，绝不改动宿主机系统文件或真实用户配置。
+ * 仅在 macOS runner 的系统临时隔离目录中运行，不改动宿主机系统文件或真实用户配置。
  */
 const fs = require('fs');
 const path = require('path');
@@ -11,9 +11,9 @@ const crypto = require('crypto');
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('child_process');
 
-const { parseMachO64 } = require('../src/installer/macos-binary-utils');
-const unlock = require('../src/installer/meter-context-unlock');
-const enhance = require('../src/installer/meter-enhance');
+const { parseMachO64 } = require('../macos-binary-utils');
+const unlock = require('../meter-context-unlock');
+const enhance = require('../meter-enhance');
 
 function sha256File(p) {
   return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -236,7 +236,7 @@ async function main() {
     console.log(`[CI][arm64] 原始已签名样本 SHA256=${origSha}`);
     runAndVerifyExec(binPath, 'ORIGINAL');
 
-    // 3. 编译一个 x86_64 样本也在 arm64 上检验跨架构绝不误写
+    // 3. 编译一个 x86_64 样本也在 arm64 上检验跨架构不误写
     const x64OnlyC = path.join(workDir, 'intel_stub.c');
     const intelStub = path.join(workDir, 'language_server_intel');
     fs.writeFileSync(x64OnlyC, 'int main(void){return 0;}\n');
@@ -306,11 +306,18 @@ async function main() {
     // 8. 隔离目录下测试 node cli.js check 与 node cli.js status 不抛未预期崩溃且尊重 --path
     const cli = path.join(__dirname, '..', 'cli.js');
     const dummyAsar = path.join(workDir, 'app.asar');
-    const asar = require('../src/installer/asar-engine');
+    const asar = require('../asar-engine');
     const asarFixtureDir = path.join(workDir, 'asar_src');
     fs.mkdirSync(path.join(asarFixtureDir, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(asarFixtureDir, 'package.json'), JSON.stringify({ name: 'antigravity', version: '2.99.0' }));
-    fs.writeFileSync(path.join(asarFixtureDir, 'dist', 'utils.js'), '// dummy');
+    fs.writeFileSync(path.join(asarFixtureDir, 'dist', 'utils.js'), [
+      'function setupNodeWrapper(env) {}',
+      'function createWindow(url, storageManager, options) {',
+      '  void win.loadURL(url);',
+      '  return win;',
+      '}',
+      'module.exports = { setupNodeWrapper, createWindow };'
+    ].join('\n'));
     await asar.builtinAsar.createPackage(asarFixtureDir, dummyAsar);
 
     const checkRun = spawnSync(process.execPath, [cli, 'check', '--path', dummyAsar], {

@@ -1,41 +1,43 @@
-# Antigravity Context & Token Viewer (macOS Patch-Free Obsidian Prism Companion Fork)
+# Antigravity Context & Token Viewer (macOS Patch-Free Obsidian Prism Companion)
+
+[简体中文](README.md) · **English** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
 
 > [!NOTE]
 > **Copyright Attribution, License Boundary & Trademarks**
-> - **Upstream Project (MIT License)**: This fork is derived from [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer) by **[ELVISCHEN](https://github.com/elviscjn-cjn)** (`v0.9.3` / `c057717`, MIT License). Original telemetry, pricing, hot-reload architecture, and credits in [`LICENSE`](LICENSE), [`CONTRIBUTORS.md`](CONTRIBUTORS.md), and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) remain intact.
-> - **Strict MIT / GPL-3.0 Separation from Obsidian Prism**: [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) is licensed under **GPL-3.0**. This repository remains **MIT-licensed** and contains **zero lines of Obsidian Prism source code, icons, styles, or assets**, with no affiliation or endorsement. Users install Obsidian Prism separately from its official repository under GPL-3.0; both tools operate independently via Antigravity's standard CDP debugging port.
-> - **Trademarks & Disclaimer**: `Antigravity`, `Google`, and `Obsidian Prism` are trademarks of their respective owners. This is an unofficial community tool; on macOS it runs completely patch-free to preserve Apple code signatures and official auto-updates.
+> - **Upstream Project (MIT License)**: This branch tracks [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer) by **[ELVISCHEN](https://github.com/elviscjn-cjn)** (**`v0.9.5`** / `63539ac`, MIT License). Original telemetry, pricing, hot-reload architecture, and credits in [`LICENSE`](LICENSE), [`CONTRIBUTORS.md`](CONTRIBUTORS.md), and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) remain intact.
+> - **MIT / GPL-3.0 Separation from Obsidian Prism**: [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) is licensed under **GPL-3.0**. This repository remains **MIT-licensed** and contains **no Obsidian Prism source code, icons, styles, or assets**, with no affiliation or endorsement. Users install Obsidian Prism separately from its official repository under GPL-3.0; both tools operate independently via Antigravity's standard CDP debugging port.
+> - **Trademarks & Disclaimer**: `Antigravity`, `Google`, and `Obsidian Prism` are trademarks of their respective owners. This is an unofficial community tool; on macOS it runs patch-free to preserve Apple code signatures and official auto-updates.
 
-### Companion Slimming & Quick macOS Setup
+### macOS Companion Mode & Quick Setup (`v0.9.5`)
 
-To act as a zero-overlap companion to **Obsidian Prism**, overlapping host DOM i18n/brand title (`i18n/`, `modules.chinese`), next-prompt suggestion (`meter-next-prompt.js`), simplified model picker cleanup, and the composer bottombar/radial menu (`#composer-status-bar`) were removed (see git tag `v0.9.3-full-archive` for the full un-slimmed archive). Kept features include: **minimal circular topbar ring** (`topbarMode: 'compact'`), **per-turn footer stats badge** (`showTurnFooterStats: true`), **standalone macOS Notification localization** (`src/runtime/macos-notification-i18n.js`, zero DOM scan), multi-account OAuth pools & auto-switch, token ledger/heatmaps/API cost/speed telemetry, 3-tier macOS global rules engine, Post-Compact Rehydration, and `agy` CLI tools.
+Built on upstream **`v0.9.5`**, this fork keeps full upstream compatibility while enabling **Plan B (`prismCompanionMode`)** automatically on macOS when the Prism companion assets are present:
 
-- **Requires**: macOS + official `/Applications/Antigravity.app` + Node.js `>= 22.4` (zero third-party npm dependencies; no `npm install` needed).
-- **Option A (Recommended · One-Command Install for Both Obsidian Prism + Companion)**:
-  Prompts to fetch upstream [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) (GPL-3.0) live at install time—zero Prism source is bundled here—installs it, and attaches our companion daemon hook into `Antigravity Prism.app`:
+- **Overlap-Free UI Coexistence**: Automatically suppresses `#composer-status-bar`, `nextPromptEnabled`, `sidebarAccountCtrl`, `ensureMenuBarThemeSwitch`, and full-page DOM i18n so Obsidian Prism handles themes, localization, and next-prompt without conflicts, while keeping the topbar ring, per-turn footer stats, quota pools, ledger heatmaps, API pricing, and v0.9.5 panels.
+- **Standalone macOS Notification i18n ([`macos-notification-i18n.js`](macos-notification-i18n.js))**: Translates macOS Notification Center / `window.Notification` prompts without DOM scanning or writing `__AGY_I18N_*` flags.
+- **3-Tier macOS Global Rules ([`global-rules.js`](global-rules.js))**: Configures tiers `0 / 1 / 2` in `~/.gemini/config/rules/anti-hallucination-guardrails.md` without modifying signed binaries.
+- **macOS Proxy Fallback, Account Fixes & Update Guard**: Adds `scutil --proxy` and env proxy fallback ([`meter-proxy.js`](meter-proxy.js)), clean timeout error/tier formatting and same-PID manual switch verification ([`meter-accounts.js`](meter-accounts.js)), plus custom-build update protection in [`live-host.js`](live-host.js). See [`macos-setup/CUSTOMIZATIONS.md`](macos-setup/CUSTOMIZATIONS.md).
+
+- **Requires**: macOS + official `/Applications/Antigravity.app` + Node.js `>= 22.4` (no `npm install` needed).
+- **Option A (Recommended · Obsidian Prism + Companion)**:
   ```bash
   git clone https://github.com/PolarBearJo/antigravity-context-viewer.git
   cd antigravity-context-viewer
-  ./macos-setup/install-all.sh --all          # add -y/--yes for non-interactive; --update-prism to upgrade; --uninstall-all to remove both
-  # Or if Obsidian Prism is already installed: ./macos-setup/attach-prism-launcher.sh --all
+  ./macos-setup/install-all.sh --all
+  # Or attach to an existing Antigravity Prism.app: ./macos-setup/attach-prism-launcher.sh --all
   ```
 - **Option B (Standalone without Obsidian Prism)**:
   ```bash
-  ./macos-setup/install-macos-launcher.sh --all   # or simply run: node cli.js watch
+  ./macos-setup/install-macos-launcher.sh --all
   ```
-
-> [!IMPORTANT]
-> **Always Launch Antigravity via the Generated Launcher `.app` (Not Stock `Antigravity.app`)**
-> - **Why**: Opening stock `/Applications/Antigravity.app` directly omits the CDP debugging port, so **neither Obsidian Prism nor this companion plugin can attach**. If Antigravity was launched bare or just auto-updated, click the launcher once and confirm the relaunch prompt (tip: replace the Dock icon with the launcher).
-> - **Why No Prebuilt `.app` Is Bundled in Git**: Local repo/Node paths vary per machine, and bundling third-party scripts (GPL-3.0) or proprietary `.icns` icons is avoided for license/trademark hygiene. Running the setup scripts above automatically generates the ready-to-use `.app` on your machine (`~/Applications/Antigravity Prism.app` for Option A, `/Applications/Antigravity 启动器.app` for Option B) and applies our MIT-licensed original Obsidian Prism × Ring icon (`macos-setup/assets/AppIcon.icns`; pass `--no-icon` to skip).
+- **Uninstall**:
+  ```bash
+  ./macos-setup/uninstall-macos-launcher.sh      # Detach companion only
+  ./macos-setup/install-all.sh --uninstall-all   # Remove both Obsidian Prism and companion
+  ```
 
 ---
 
-## Upstream Documentation
-
-# Antigravity Context & Token Viewer
-
-[简体中文](README.md) · **English** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md)
+## Upstream Overview (`v0.9.5`)
 
 See how much context your conversation uses, how fast the model responds, and how many tokens you have used across the desktop app and CLI, right from the Google Antigravity 2.x toolbar.
 
@@ -88,7 +90,11 @@ node cli.js status
 node cli.js check
 node cli.js install
 node cli.js live              # Patch-free CDP injection (auto-launches with CDP port; pass --relaunch outside host if already running without CDP on v2.33.0+)
+node cli.js live --chinese    # Include patch-free runtime Simplified Chinese localization for the client UI
 node cli.js watch             # Patch-free background watcher (recommended on macOS to preserve Apple code signatures)
+node cli.js watch --chinese   # Watch mode with runtime Simplified Chinese localization (session-only flag; run `node cli.js chinese:enable --live` to persist for future watch/autostart runs)
+node cli.js chinese:enable --live
+node cli.js chinese:disable --live
 node cli.js stop-watch
 node cli.js update --check-only
 node cli.js update            # Stage a verified plugin release for watch or live to load
@@ -105,6 +111,7 @@ If your plugin copy does not recognize `update`, download a plugin package with 
 > **Antigravity v2.34.0 & macOS `ElectronAsarIntegrity` Support Scope**:
 > - **Window-loader anchor (`loadHubWindowUrl`)**: Verified across clean install, upgrade (`v2.33.0 -> v2.34.0`), and lossless restore tests.
 > - **macOS `ElectronAsarIntegrity` and code signing**: `node cli.js check` reports signing and ASAR integrity status. `install` and `recover` block patching when `ElectronAsarIntegrity` is enabled or the application bundle has a publisher signature. Use patch-free **`node cli.js watch`** on these bundles. Modifying `app.asar` can invalidate the signature and prevent the app or its scheduled-task `language_server` from launching.
+> - **Patch-free runtime localization scope**: `chinese:enable --live` and `watch --chinese` inject `i18n/i18n-runtime.js` and `i18n/zh-CN.json` solely over loopback CDP into verified Antigravity renderer windows and built-in allowlisted `plugin://` subframes (excluding third-party Marketplace UI plugins and custom MCP Apps) without modifying `app.asar` or `language_server`. Under `watch` / `live`, you can also toggle Simplified Chinese and brand title directly inside the Context Meter Settings panel. Native Electron main-process menus (macOS top menu bar, tray menu, OS dialogs) cannot be localized over CDP without disk patching. Reload (`Cmd/Ctrl+R`) or restart after running `node cli.js chinese:disable --live` to restore stock English DOM text; run `node cli.js stop-watch && node cli.js autostart:disable` to cleanly stop and remove background autostart.
 > - **Unverified on real Mac hardware**: No physical macOS host was available during this release cycle; real macOS cold-boot signature behavior and desktop UI interactions await community hardware feedback.
 
 ---

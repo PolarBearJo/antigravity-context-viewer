@@ -18,9 +18,65 @@ const DIST_DIR = outDirArgIdx !== -1 && process.argv[outDirArgIdx + 1]
   ? path.resolve(process.argv[outDirArgIdx + 1])
   : (process.env.DIST_DIR ? path.resolve(process.env.DIST_DIR) : path.join(ROOT_DIR, 'dist', 'release'));
 
-const {
-  RELEASE_COMMON_FILES: COMMON_FILES
-} = require('../src/runtime/runtime-manifest');
+const COMMON_FILES = [
+  'cli.js',
+  'install.js',
+  'restore.js',
+  'live-host.js',
+  'live-i18n.js',
+  'macos-notification-i18n.js',
+  'global-rules.js',
+  'host-recovery.js',
+  'host-guard.js',
+  'local-api.js',
+  'meter-main.js',
+  'meter-core.js',
+  'meter-renderer.js',
+  'meter-collector.js',
+  'meter-storage.js',
+  'meter-proxy.js',
+  'meter-cli-launcher.js',
+  'meter-cli-monitor.js',
+  'meter-cli-adapter.js',
+  'meter-cli-companion.js',
+  'meter-cli-ui.js',
+  'meter-context-unlock.js',
+  'meter-enhance.js',
+  'meter-rehydrate.js',
+  'meter-autoguard.js',
+  'meter-accounts.js',
+  'meter-task-quota.js',
+  'meter-next-prompt.js',
+  'autostart.js',
+  'macos-binary-utils.js',
+  'attachment_scan.py',
+  'asar-engine.js',
+  'modules-config.js',
+  'modular-installer.js',
+  'i18n/zh-CN.json',
+  'i18n/i18n-runtime.js',
+  'rehydrate/README.md',
+  'rehydrate/rehydrate_after_compact.py',
+  'autoguard/auto_guard_hook.js',
+  'unlock/README.md',
+  'unlock/language-server/README.md',
+  'unlock/language-server/patch-language_server.py',
+  'unlock/agy-cli/README.md',
+  'unlock/agy-cli/README-Windows.md',
+  'unlock/agy-cli/FINDINGS.md',
+  'unlock/agy-cli/agy-patch.py',
+  'unlock/agy-cli/apply.sh',
+  'unlock/agy-cli/verify_tui.py',
+  'package.json',
+  'README.md',
+  'README.en.md',
+  'README.ja.md',
+  'README.ko.md',
+  'README.es.md',
+  'AGENTS.md',
+  'THIRD_PARTY_NOTICES.md',
+  'LICENSE'
+];
 
 const PLATFORMS = [
   { name: 'windows_amd64', scripts: ['install.bat', 'uninstall.bat', 'scripts/cli-window-helper.exe'] },
@@ -94,7 +150,7 @@ function normalizeLegacyHelper(file) {
 
 /**
  * 解析并构建 Windows 窗口辅助程序 (Issue #17 构建来源可追溯):
- * - Windows 本地打包: 强制从 scripts/cli-window-helper.cs 源码编译至系统临时目录，绝不采信源码目录残留 .exe；编译或源缺失直接报错退出。
+ * - Windows 本地打包: 强制从 scripts/cli-window-helper.cs 源码编译至系统临时目录，不采信源码目录残留 .exe；编译或源缺失直接报错退出。
  * - CI / 非 Windows 打包: 强制读取本轮 Windows 作业生成的 scripts/cli-window-helper.exe 并核对 .sha256，缺失或校验失败直接报错退出。
  */
 function ensureWindowsHelper(opts = {}) {
@@ -139,7 +195,7 @@ function ensureWindowsHelper(opts = {}) {
       if (!deterministic) normalizeLegacyHelper(tempHelperPath);
       const helperSha256 = sha256File(tempHelperPath);
       const size = fs.statSync(tempHelperPath).size;
-      console.log(`[Packaging] cli-window-helper.exe 已在临时目录源码编译 (${size} 字节, SHA-256: ${helperSha256})`);
+      console.log(`已在临时目录源码编译 cli-window-helper.exe (${size} 字节, SHA-256: ${helperSha256})`);
       return {
         helperPath: tempHelperPath,
         helperSha256,
@@ -183,7 +239,7 @@ function ensureWindowsHelper(opts = {}) {
     throw new Error(`CI 构建的 cli-window-helper.exe 哈希校验失败 (期望: ${expectedSha}, 实际: ${actualSha})！`);
   }
 
-  console.log(`[Packaging] 已验证 CI 源码构建产物 scripts/cli-window-helper.exe (SHA-256: ${actualSha})`);
+  console.log(`已验证 CI 源码构建产物 scripts/cli-window-helper.exe (SHA-256: ${actualSha})`);
   return {
     helperPath: ciHelperPath,
     helperSha256: actualSha,
@@ -264,7 +320,7 @@ function packagePlatform(plat, version, options = {}) {
   fs.writeFileSync(zipPath, archive);
   const sz = archive.length;
   const sha = crypto.createHash('sha256').update(archive).digest('hex');
-  console.log(`[Packaging] Packaged ${zipFilename} (${sz} bytes) - SHA-256: ${sha.slice(0, 16)}...`);
+  console.log(`Packaged ${zipFilename} (${sz} bytes) - SHA-256: ${sha.slice(0, 16)}...`);
   return { name: zipFilename, path: zipPath, sha256: sha, size: sz };
 }
 
@@ -274,7 +330,7 @@ function main(options = {}) {
 
   try {
     if (!options.skipBuild) {
-      console.log('[Packaging] Building latest meter-renderer.js from src/renderer/...');
+      console.log('Building latest meter-renderer.js from src/renderer/...');
       execFileSync('node', [path.join(ROOT_DIR, 'scripts', 'build-renderer.js')], { stdio: 'inherit' });
     }
 
@@ -283,7 +339,7 @@ function main(options = {}) {
 
     const results = [];
     // 相同载荷必须产出逐字节一致的资产：按载荷签名复用已生成的包，
-    // 彻底消除归档器在条目元数据与读取顺序上的非确定性
+    // 消除归档器在条目元数据与读取顺序上的非确定性
     const builtBySignature = new Map();
     for (const plat of PLATFORMS) {
       const signature = JSON.stringify({
@@ -303,7 +359,7 @@ function main(options = {}) {
           size: cached.size,
           reusedFrom: cached.name
         };
-        console.log(`[Packaging] 复用同载荷资产 ${zipFilename} (${reused.size} 字节) - SHA-256: ${reused.sha256.slice(0, 16)}...`);
+        console.log(`复用同载荷资产 ${zipFilename} (${reused.size} 字节) - SHA-256: ${reused.sha256.slice(0, 16)}...`);
         results.push(reused);
         continue;
       }
@@ -315,7 +371,19 @@ function main(options = {}) {
     const checksumLines = results.map(r => `${r.sha256}  ${r.name}`).join('\n') + '\n';
     const checksumFile = path.join(targetDistDir, 'checksums.txt');
     fs.writeFileSync(checksumFile, checksumLines, 'utf8');
-    console.log(`[Packaging] 已生成 checksums.txt (共 ${results.length} 个资产包)`);
+    console.log(`已生成 checksums.txt (共 ${results.length} 个资产包)`);
+
+    if (options.skipCleanCheck !== true) {
+      const { runCheckClean, formatReport } = require('./check-clean');
+      const cleanReport = runCheckClean({
+        rootDir: ROOT_DIR,
+        zipPaths: results.map(r => r.path)
+      });
+      console.log(formatReport(cleanReport));
+      if (!cleanReport.ok) {
+        throw new Error(`发布包清洁检查未通过（发现 ${cleanReport.totalBlocking} 处阻塞级命中）`);
+      }
+    }
 
     results.helperSha256 = helperInfo.helperSha256 || null;
     results.helperSource = helperInfo.source || null;

@@ -1,54 +1,52 @@
 # macOS 免改盘定制与修复说明
 
-本仓库基于上游 [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer)（`v0.9.3`，commit `c057717`，MIT License）进行本地化适配，重点解决 macOS `ElectronAsarIntegrity`（SHA256）与 Apple 官方签名保护下无法持久化修改 `app.asar` / `language_server` 的问题。
+本仓库基于上游 [`elviscjn-cjn/antigravity-context-viewer`](https://github.com/elviscjn-cjn/antigravity-context-viewer)（`v0.9.5`，commit `63539ac`，MIT License）进行本地化适配，重点解决 macOS `ElectronAsarIntegrity`（SHA256）与 Apple 官方签名保护下无法持久化修改 `app.asar` / `language_server` 的问题。
 
 所有改动均**不触碰 `/Applications/Antigravity.app` 磁盘文件**，完整保留 Google 官方签名与 `Squirrel.Mac` 自动更新能力。
 
 ---
 
-## Obsidian Prism 协同与功能精简说明
+## Obsidian Prism 协同架构（方案 B · 运行时伴侣隔离）
 
-为配合 **Obsidian Prism** 作为宿主主插件，本项目分支 `feat/prism-companion-slim` 已彻底移除与之重叠的四项功能，零冲突互补协同：
+为配合 **Obsidian Prism**（光学主题、整页汉化、下一句预测与工作台美化）并保留上游 `v0.9.5` 全量核心代码与完整测试兼容性，当前分支采用 **方案 B（运行时伴侣模式）**：
 
-- **已移除的重叠模块**：整页 DOM 汉化与品牌标题切换（`i18n/`、`src/i18n/`、`modules.chinese`、`brandTitle`、`clientLanguage`）、下一句预测（`meter-next-prompt.js`、`next-prompt.js`）、简化模型选择器清理逻辑、输入框底部状态栏及底栏径向菜单（`#composer-status-bar`、`#csb-*`、`radialBottombarEnabled`）。
-- **保留与强化能力**：
-  - 顶部栏默认极简圆环（`topbarMode: 'compact'`），完整保留面板展开、悬浮球与顶栏径向入口；
-  - **每轮回复尾部统计微徽标**（`showTurnFooterStats: true`），经独立 `#ag-turn-footer-host-styles` 样式注入与 Prism 和平共存；
-  - 独立零 DOM 扫描、零 `MutationObserver` 的系统通知中文化运行时 [macos-notification-i18n.js](../src/runtime/macos-notification-i18n.js)，绝不写入 `__AGY_I18N_INITIALIZED__` / `__AGY_I18N_CONFIG__` / `__AGY_I18N_DATA__`，避免触发 Prism Auto-Yield；
-  - 全套深层上下文/用量/成本/速率/热力图/时间线遥测、多账号 OAuth 池与自动切号、macOS 三档全局规则引擎、Post-Compact Rehydration 及 `agy` CLI 工具。
+- **自动伴侣识别（`prismCompanionMode`）**：在 macOS 上通过 [install.js](../install.js) 检测到本地存在 [macos-setup/attach-prism-launcher.sh](./attach-prism-launcher.sh) 与 [macos-notification-i18n.js](../macos-notification-i18n.js) 时，自动注入 `window.__AGContextMeterHotReloadContext.prismCompanionMode = true`。
+- **界面无重叠自动退让（[src/renderer/main.js](../src/renderer/main.js)）**：
+  - 伴侣模式下自动禁用重叠项：输入框底部状态栏 `#composer-status-bar`、下一句预测 `nextPromptEnabled`、侧栏账号控件 `sidebarAccountCtrl`、菜单栏主题三态开关 `ensureMenuBarThemeSwitch`、以及推荐预设中的客户端语言切换；
+  - 默认以顶栏极简环形胶囊配合每轮回复尾部统计角标展示，保留上下文用量/速率/TTFT/账本热力图/API 费用/多账号共享池/三档全局规则引擎以及上游 `v0.9.5` 的五槽位主窗胶囊与四视角切换等能力。
+- **独立系统通知汉化（[macos-notification-i18n.js](../macos-notification-i18n.js)）**：
+  - 无 DOM 扫描、无 `MutationObserver`，仅通过 React Fiber 包裹 `notificationService.sendNotification` 与 `window.Notification`，不写入 `__AGY_I18N_INITIALIZED__` / `__AGY_I18N_CONFIG__` / `__AGY_I18N_DATA__`，避免触发 Prism Auto-Yield；
+  - `cli.js` 在 `darwin` 且存在 `macos-notification-i18n.js` 时优先采用该轻量通知汉化而不注入全页 DOM 词典。
+- **自定义构建更新拦截保护（[live-host.js](../live-host.js)）**：
+  - 当检测到为 Prism 自定义伴侣构建时，`/check-update` 与 `/apply-update` 自动阻止线上标准包覆盖下载，避免冲掉本地伴侣运行时与通知汉化扩展。
 
 ---
 
-## 基于上游 `v0.9.3` 的核心增强与修复
+## 基于上游 `v0.9.5` 的增强与修复清单
 
-1. **独立 macOS 调度中心 / Web Notification 汉化运行时（[macos-notification-i18n.js](../src/runtime/macos-notification-i18n.js)、[install.js](../src/installer/install.js)、[cli.js](../src/cli/cli.js)、[live-host.js](../src/runtime/live-host.js)）**
-   - 在渲染层仅通过 React 根容器 Fiber 幂等包裹 `services.core.notificationService.sendNotification`（并兜底代理 `window.Notification`），实时翻译发往 macOS 通知中心的 `Agent finished:`（→ `智能体已完成：`）、终端/URL/通用权限审批与智能体提问系统通知，完整保留对话标题、命令与 URL 原文，不再执行全页 DOM 扫描，整页界面汉化完全交由 Obsidian Prism 处理。
-   - `queryLiveWindow` 仅探测 `window.__AGY_NOTIFICATION_I18N_HOOKED__`（`notificationI18nActive`）；`modules.json` 使用 `modules.notificationI18n` 开关，并在客户端设置页中提供独立热切换开关。
-2. **macOS `ShipIt` 自动更新重启后自动恢复挂载（[cli.js](../src/cli/cli.js)）**
-   - 在 `runWatchDaemon` 中增加 `readMacAppBundleVersion` 与 `isMacShipItUpdating`，当检测到 `com.google.antigravity.ShipIt` 正在安装官方更新时暂停退出等待（最长 90s）。
-   - 新版客户端以原生无 CDP 端口重开后，带 `--relaunch` 运行的守护进程等待窗口稳定，再自动切回 `--remote-debugging-port` 重新挂载看板与汉化。
-3. **修复 `Cmd + Q` 退出被误判并自动重开两次的问题（[cli.js](../src/cli/cli.js)）**
-   - 修复外置 `live-host`（`.live-session.json` / `discoverySource: 'live_session'`）短暂停留引发的 `cdpEnabled === false` 误判。
-   - 仅在存在真实 `ShipIt` 更新或版本号变更信号且二次确认宿主进程持续运行（并显式传 `autoLaunch: false`）时才执行重挂，正常 `Cmd + Q` 退出 1 次即彻底关闭。
-4. **修复独立 `live-host` 模式下 OAuth 登录添加账号 120 秒超时（[meter-accounts.js](../src/core/meter-accounts.js)）**
-   - 在非 Electron 主进程环境（`live-host`）中调用 `require('electron').shell.openExternal` 会静默失败，导致授权链接无法在浏览器弹出。
-   - 新增操作系统浏览器拉起兜底（macOS 调用 `/usr/bin/open` 打开 Google OAuth 链接）。
-5. **修复 Homebrew `agy` CLI 包装脚本误判（[meter-enhance.js](../src/installer/meter-enhance.js)、[meter-context-unlock.js](../src/installer/meter-context-unlock.js)）**
-   - `/opt/homebrew/bin/agy` 为 bash 包装脚本而非直接的 Mach-O 二进制，上游扫描会将其报为 `partial_mismatch` / 解析失败。
-   - 新增 Homebrew shell 包装脚本穿透解析，自动定位真实的 arm64 Mach-O 二进制路径。
-7. **macOS Python 路径稳定性与 Node 26 / 跨平台兼容性修复**（同原第 7 项）
-   - `resolvePython`、[update-engine.js](../src/core/update-engine.js)、[meter-rehydrate.js](../src/installer/meter-rehydrate.js)、[meter-cli-adapter.js](../src/cli/meter-cli-adapter.js) 相关路径与代理 TLS 兼容性修复。
-6. （原第 7 项 Python 路径与 TLS 修复）[python-resolver.js](../src/core/python-resolver.js)、[update-engine.js](../src/core/update-engine.js)、[meter-rehydrate.js](../src/installer/meter-rehydrate.js)、[meter-cli-adapter.js](../src/cli/meter-cli-adapter.js) 相关兼容性修复。
-8. **修复非设置类 `[role="dialog"]`（归档会话 Toast）误挂载 `Context Meter` 导航项（[src/renderer/host-settings.js](../src/renderer/host-settings.js)）**
-   - 收紧 `findHostSettingsTargets` 与 `findBrowserAnchorButton` 的弹窗与锚点校验：排除关闭按钮 `×` 与 Toast/状态通知弹窗，无显式设置标识时要求至少命中 2 个设置分类按钮，彻底避免将 `Context Meter` 插入归档会话 Toast 标题行造成文字竖排挤坏。
-9. **macOS 免改盘「回答与工具使用规则」三档全局规则切换（[global-rules.js](../src/core/global-rules.js)、[live-host.js](../src/runtime/live-host.js)、[main.js](../src/renderer/main.js)、[context-settings-ui.js](../src/renderer/context-settings-ui.js)）**
-   - 在 macOS 免改盘模式下，将 `/enhance-status`、`/enhance-apply`、`/enhance-restore` 切换为 `mode: 'global_rules'`，以 `~/.gemini/config/rules/anti-hallucination-guardrails.md` 为唯一托管文件，提供 **0 档（仅个人规则）/ 1 档（轻度防幻觉）/ 2 档（严格防幻觉与工具契约）** 三档切换。
-   - 完整保留用户手写的 `user-global-preferences.md`、`workspace-output-location.md` 与 `/Applications/Antigravity.app` 官方签名（自动隐藏依赖二进制改写的 3/4 档与中文标题开关），变更下一轮对话即时生效。
+1. **独立 macOS 调度中心 / Web Notification 汉化运行时（[macos-notification-i18n.js](../macos-notification-i18n.js)、[install.js](../install.js)、[cli.js](../cli.js)、[live-host.js](../live-host.js)）**
+   - 实时翻译发往 macOS 通知中心的 `Agent finished:`（→ `智能体已完成：`）、终端/URL/通用权限审批与智能体提问系统通知，保留对话标题、命令与 URL 原文；
+   - `queryLiveWindow` 探测 `window.__AGY_NOTIFICATION_I18N_HOOKED__`（`notificationI18nActive`）。
+2. **macOS 免改盘「回答与工具使用规则」三档全局规则切换（[global-rules.js](../global-rules.js)、[live-host.js](../live-host.js)、[meter-main.js](../meter-main.js)、[src/renderer/main.js](../src/renderer/main.js)、[src/renderer/context-settings-ui.js](../src/renderer/context-settings-ui.js)）**
+   - 在 macOS 免改盘模式下，将 `/enhance-status`、`/enhance-apply`、`/enhance-restore` 与 Electron IPC 路由切换为 `mode: 'global_rules'`，以 `~/.gemini/config/rules/anti-hallucination-guardrails.md` 为唯一托管文件，提供 **0 档（仅个人规则）/ 1 档（轻度防幻觉）/ 2 档（严格防幻觉与工具契约）** 三档切换；
+   - 完整保留用户手写的 `user-global-preferences.md`、`workspace-output-location.md` 与 `/Applications/Antigravity.app` 官方签名，下一轮对话即时生效。
+3. **macOS 系统代理与环境变量回退探测（[meter-proxy.js](../meter-proxy.js)）**
+   - 新增 `parseMacScutilProxyOutput`、`detectEnvProxyConfig` 与带 15 秒缓存的 `detectMacSystemProxy`；
+   - 在插件显式代理未启用时自动兼容 macOS `scutil --proxy`（含 `ExceptionsList` 绕过匹配）与环境变量 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`，同时确保显式插件配置优先级最高。
+4. **账号与共享池 6 项修复（[meter-accounts.js](../meter-accounts.js)、[src/renderer/main.js](../src/renderer/main.js)、[src/renderer/i18n.js](../src/renderer/i18n.js)）**
+   - 修复网络超时 `httpStatus: null` 被误格式化为 `HTTP 0` 的问题（新增 `normalizeOptionalHttpStatus`，前端仅当状态码 > 0 时展示）；
+   - 修复历史 `g1-pro-tier` 等 tierId 格式化兜底（展示为 `Google AI Pro`）与自动切号候选人数文案（`候选 N 个`）；
+   - 新增同 PID 免改盘手动切号后重启核验支持（`manualRestartEmailSwitched`）与手动重启提示文案（`liveModeManualRestartHint`）；
+   - 优化单账号刷新失败时的顶部红框提示，改为引导查看下方对应账号卡片（`refreshSingleFailed`），避免重复刷屏。
+5. **macOS 安装与运行态集成（[meter-collector.js](../meter-collector.js)、[scripts/package-release.js](../scripts/package-release.js)）**
+   - 将 `macos-notification-i18n.js` 与 `global-rules.js` 纳入 `LIVE_RUNTIME_FILES` 与 `COMMON_FILES` 清单，并通过 `scripts/check-release-manifest.js` 完整性校验。
 
 ---
 
 ## 配套 macOS 工具（[macos-setup/](.)）
 
-- [install-macos-launcher.sh](./install-macos-launcher.sh)：一键生成 `/Applications/Antigravity 启动器.app`、桌面快捷入口、可选配置 `agy` 状态栏与防幻觉全局规则。
+- [install-all.sh](./install-all.sh)：一条命令从上游现场拉取 Obsidian Prism 并挂载本伴侣插件、CLI 状态栏与全局规则（不捆绑任何 GPL-3.0 源码）。
+- [attach-prism-launcher.sh](./attach-prism-launcher.sh)：为已安装的 `Antigravity Prism.app` 绑定/解绑伴侣守护进程并套用原创图标。
+- [install-macos-launcher.sh](./install-macos-launcher.sh)：独立生成 `/Applications/Antigravity 启动器.app`、桌面快捷入口、可选配置 `agy` 状态栏与全局规则。
 - [uninstall-macos-launcher.sh](./uninstall-macos-launcher.sh)：停止守护进程并移除启动器及状态栏包装脚本。
-- [rules/anti-hallucination-guardrails.md](./rules/anti-hallucination-guardrails.md)：安全替代二进制 4 档防幻觉改写的原生 Antigravity 全局规则模板（零改盘、不破坏签名）。
+- [rules/anti-hallucination-guardrails.md](./rules/anti-hallucination-guardrails.md)：安全替代二进制改写的原生 Antigravity 全局规则模板（不修改应用包签名）。
